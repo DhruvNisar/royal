@@ -228,7 +228,7 @@ export const WalletPage: React.FC<WalletPageProps> = ({ profile, onUpdateProfile
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-mono">
                   {transactions.slice(0, 20).map(tx => {
-                    const isCredit = ['win', 'daily_reward', 'quest', 'reload'].includes(tx.type);
+                    const isCredit = ['win', 'daily_reward', 'quest', 'reload', 'refund'].includes(tx.type);
                     return (
                       <tr key={tx.id} className="hover:bg-slate-900/50 transition-colors">
                         <td className="py-2.5 px-3 text-slate-400 font-sans">

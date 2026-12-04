@@ -11,11 +11,11 @@ export const CHIP_COLORS: Record<ChipDenomination, { bg: string; border: string;
   1000: { bg: '#854d0e', border: '#fde047', text: '#ffffff', stripe: '#fef08a' },  // Gold / Bronze
 };
 
-export type GameId = 'blackjack' | 'roulette' | 'poker' | 'baccarat' | 'dice' | 'slots' | 'teen_patti' | 'plinko' | 'crash' | 'mines' | 'keno' | 'hilo' | 'horse_racing' | 'bingo' | 'deal_no_deal' | 'treasure_trail' | 'coin_pusher';
+export type GameId = 'blackjack' | 'roulette' | 'poker' | 'baccarat' | 'dice' | 'slots' | 'teen_patti' | 'plinko' | 'crash' | 'mines' | 'keno' | 'hilo' | 'horse_racing' | 'bingo' | 'deal_no_deal' | 'treasure_trail' | 'coin_pusher' | 'scratch_cards' | 'tower_climber' | 'blind_auction';
 
 export type GameCategory = 'all' | 'cards' | 'table' | 'dice' | 'arcade' | 'multiplayer';
 
-export type TransactionType = 'bet' | 'win' | 'daily_reward' | 'quest' | 'reload' | 'split_bet' | 'insurance';
+export type TransactionType = 'bet' | 'win' | 'daily_reward' | 'quest' | 'reload' | 'split_bet' | 'insurance' | 'refund';
 
 export interface WalletTransaction {
   id: string;
@@ -650,6 +650,148 @@ export interface CoinPusherStats {
   bigPrizeCount: number;
   biggestPayout: number;
 }
+
+/* Royal Scratch Cards */
+export type ScratchTicketId =
+  | 'lucky_7'
+  | 'golden_fortune'
+  | 'diamond_rush'
+  | 'royal_jackpot'
+  | 'mega_millions'
+  | 'mystery_vault';
+
+export type ScratchGamePhase = 'LOBBY' | 'SCRATCHING' | 'SETTLED';
+
+export interface ScratchPanelCell {
+  index: number; // 0..8
+  symbolId: string;
+  label: string;
+  sublabel?: string;
+  accentColor: string;
+  isWinningCell: boolean;
+  isBonusMultiplier?: boolean;
+}
+
+export interface ScratchCardRoundResult {
+  id: string;
+  timestamp: number;
+  ticketId: ScratchTicketId;
+  ticketName: string;
+  price: number;
+  outcomeLabel: string;
+  winningCombination: string;
+  multiplier: number;
+  grossPayout: number;
+  netProfit: number;
+  isWin: boolean;
+  isJackpot: boolean;
+}
+
+export interface ScratchCardStats {
+  ticketsPlayed: number;
+  totalSpent: number;
+  totalGrossWon: number;
+  totalNetProfit: number;
+  wins: number;
+  jackpots: number;
+  biggestWin: number;
+  winRate: number;
+}
+
+/* Royal Tower Climber */
+export type TowerClimberPhase =
+  | 'SETUP'
+  | 'CLIMBING'
+  | 'REVEALING'
+  | 'FLOOR_DECISION'
+  | 'SETTLED_WIN'
+  | 'SETTLED_LOSS';
+
+export type TowerTileOutcome = 'safe' | 'trap';
+
+export interface TowerFloorPlan {
+  level: number; // 1..10
+  trapIndex: 0 | 1 | 2;
+  tiles: [TowerTileOutcome, TowerTileOutcome, TowerTileOutcome];
+  multiplier: number; // Exact M(level) = 0.95 / (2/3)^level
+}
+
+export interface TowerClimberRoundResult {
+  id: string;
+  timestamp: number;
+  bet: number;
+  floorsCleared: number;
+  finalMultiplier: number;
+  grossPayout: number;
+  netProfit: number;
+  outcome: 'COLLECTED' | 'SUMMIT_MAX' | 'TRAP_LOSS';
+}
+
+export interface TowerClimberStats {
+  roundsPlayed: number;
+  totalWagered: number;
+  totalGrossWon: number;
+  totalNetProfit: number;
+  wins: number;
+  losses: number;
+  winRate: number;
+  highestFloor: number;
+  biggestPayout: number;
+}
+
+/* Royal Blind Auction */
+export type AuctionBoxTierId = 'bronze' | 'silver' | 'gold' | 'diamond' | 'royal_jackpot';
+
+export type AuctionModeId = 'secret_blind' | 'penny_auction' | 'second_place_risk';
+
+export type AuctionAiPersonality = 'conservative' | 'aggressive' | 'strategic' | 'random';
+
+export type AuctionPhase =
+  | 'LOBBY'
+  | 'BIDDING'
+  | 'REVEALING_BIDS'
+  | 'BOX_OPENING'
+  | 'SETTLED';
+
+export interface AuctionParticipantBid {
+  participantId: string;
+  name: string;
+  isPlayer: boolean;
+  personality?: AuctionAiPersonality;
+  amount: number;
+  submittedAt: number; // Monotonic order / timestamp for earliest-bid tie-break
+  rank?: number;
+  status?: 'WINNER' | 'SECOND_PENALTY' | 'REFUNDED' | 'FEE_LOST' | 'NO_BID';
+}
+
+export interface AuctionRoundResult {
+  id: string;
+  timestamp: number;
+  mode: AuctionModeId;
+  modeLabel: string;
+  boxTierId: AuctionBoxTierId;
+  boxName: string;
+  winnerName: string;
+  playerWon: boolean;
+  winningBid: number;
+  playerTotalCost: number; // Final bid paid, or second-place penalty, or penny fees spent
+  playerRefunded: number;
+  prizeLabel: string;
+  prizeCoins: number; // Box prize value (awarded to player only if playerWon)
+  playerNetProfit: number;
+  playerStatus: 'WON_BOX' | 'SECOND_PLACE_PENALTY' | 'OUTBID_REFUNDED' | 'PENNY_FEES_LOST' | 'DID_NOT_BID';
+}
+
+export interface AuctionStats {
+  auctionsPlayed: number;
+  auctionsWon: number;
+  totalSpent: number;
+  totalPrizesWon: number;
+  totalNetProfit: number;
+  secondPlacePenalties: number;
+  biggestPrize: number;
+}
+
 
 
 

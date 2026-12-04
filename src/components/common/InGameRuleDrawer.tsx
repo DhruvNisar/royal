@@ -45,6 +45,9 @@ export const InGameRuleDrawer: React.FC<InGameRuleDrawerProps> = ({ gameId, isOp
                 {gameId === 'deal_no_deal' && 'Royal Deal or No Deal – Briefcase & Banker Rules Guide'}
                 {gameId === 'treasure_trail' && 'Royal Treasure Trail – 10-Stage Adventure & Cashout Guide'}
                 {gameId === 'coin_pusher' && 'Royal Coin Pusher – Arcade Lanes & Payout Odds Guide'}
+                {gameId === 'scratch_cards' && 'Royal Scratch Cards – 6 Editions & Foil Reveal Guide'}
+                {gameId === 'tower_climber' && 'Royal Tower Climber – 10-Floor Spire & Multiplier Guide'}
+                {gameId === 'blind_auction' && 'Royal Blind Auction – Mystery Boxes & 3 Formats Guide'}
               </h2>
               <p className="text-[11px] text-slate-400">Everything you need to master this table</p>
             </div>
@@ -408,6 +411,51 @@ export const InGameRuleDrawer: React.FC<InGameRuleDrawerProps> = ({ gameId, isOp
                 </li>
                 <li><strong className="text-slate-100">Outcome Integrity:</strong> Each drop&apos;s outcome is generated via <span className="font-mono text-slate-200">crypto.getRandomValues</span> and locked before the animation starts. The falling tokens always match the exact settled payout.</li>
                 <li><strong className="text-slate-100">Gross Payout &amp; Net Profit:</strong> Gross Payout = <span className="font-mono text-emerald-300">round(Bet × Multiplier)</span> (includes original stake); Net Profit/Loss = Gross Payout − Bet. Credited once per drop.</li>
+              </ul>
+            </div>
+          )}
+
+          {/* SCRATCH CARDS RULES */}
+          {gameId === 'scratch_cards' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-amber-200">
+                <span className="font-bold text-amber-300">Objective:</span> Pick one of 6 luxury scratch-off editions (10 to 500 coins) and scratch the 9 metallic foil panels to uncover winning 3-of-a-kind matches, 2× Crystal Prisms, Double-Match combos, or Master Vault Keys.
+              </div>
+              <ul className="space-y-1.5 list-disc list-inside">
+                <li><strong className="text-slate-100">Six Distinct Editions:</strong> Lucky 7 (10 c, up to 25×), Golden Fortune (25 c, up to 40×), Diamond Rush (50 c, 2× Prism bonus up to 80×), Royal Jackpot (100 c, up to 100×), Mega Millions (250 c, Double Match combos up to 200×), and Mystery Vault (500 c, Master Vault Key combos up to 250×).</li>
+                <li><strong className="text-slate-100">Interactive Scratch &amp; Instant Controls:</strong> Rub panels with mouse or touch until cleared, tap <strong>Reveal All Panels</strong> for sequential unveiling, or toggle <strong>Instant</strong> mode for immediate settlement.</li>
+                <li><strong className="text-slate-100">Exact 95.00% RTP:</strong> Every ticket&apos;s weighted prize table sums to 100% probability and exactly 95.00% theoretical RTP. Outcomes are locked via <span className="font-mono text-slate-200">crypto.getRandomValues</span> on ticket purchase.</li>
+                <li><strong className="text-slate-100">Clean Decoys &amp; Settlement:</strong> Non-winning symbols are guaranteed never to form unintended winning combinations. Winnings credit once when all 9 panels are revealed.</li>
+              </ul>
+            </div>
+          )}
+
+          {/* TOWER CLIMBER RULES */}
+          {gameId === 'tower_climber' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-amber-200">
+                <span className="font-bold text-amber-300">Objective:</span> Climb up to 10 floors of the Sovereign Spire. Each floor has 2 safe tiles and 1 hidden trap. Collect your winnings after any safe floor or conquer Floor 10 for 54.78×!
+              </div>
+              <ul className="space-y-1.5 list-disc list-inside">
+                <li><strong className="text-slate-100">Pre-Locked 10-Floor Layout:</strong> All 10 floors (exactly 2 safe, 1 trap each) are cryptographically generated and locked via <span className="font-mono text-slate-200">crypto.getRandomValues</span> before Floor 1.</li>
+                <li><strong className="text-slate-100">Exact 95% RTP Formula:</strong> <span className="font-mono text-emerald-300">M(k) = 0.95 / (2/3)^k</span> — L1: 1.425×, L2: 2.14×, L3: 3.21×, L4: 4.81×, L5: 7.21×, L6: 10.82×, L7: 16.23×, L8: 24.35×, L9: 36.52×, L10: 54.78×.</li>
+                <li><strong className="text-slate-100">Continue or Collect:</strong> After every safe tile, choose <strong>Collect Winnings</strong> to credit <span className="font-mono text-slate-200">round(Bet × M(k))</span> or step onto the next floor. Reaching Floor 10 settles automatically.</li>
+                <li><strong className="text-slate-100">Trap &amp; Full Reveal:</strong> Hitting a trap ends the climb immediately and forfeits the stake. On every completed round, all 10 floors are revealed so you can verify every trap position.</li>
+              </ul>
+            </div>
+          )}
+
+          {/* BLIND AUCTION RULES */}
+          {gameId === 'blind_auction' && (
+            <div className="space-y-4">
+              <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-amber-200">
+                <span className="font-bold text-amber-300">Objective:</span> Outbid 4 distinct single-player AI opponents (Conservative, Aggressive, Strategic, and Wildcard) to claim sealed Mystery Boxes whose hidden prize is pre-rolled from published odds.
+              </div>
+              <ul className="space-y-1.5 list-disc list-inside">
+                <li><strong className="text-slate-100">Mode 1 — Secret Blind Auction:</strong> Submit one sealed bid (escrowed until reveal). Highest bid wins the box (earliest valid bid breaks ties); all losing bidders receive a 100% escrow refund.</li>
+                <li><strong className="text-slate-100">Mode 2 — Penny Auction:</strong> Live open bidding! Each bid increments the hammer price, charges a small <strong>non-refundable bidding fee</strong>, and resets the countdown timer to 8 seconds. When the timer hits 0, the leader pays the hammer price and claims the box.</li>
+                <li><strong className="text-slate-100">Mode 3 — Second-Place Risk Auction:</strong> Sealed bids compete for the box. Highest bid wins (earliest wins 1st-place ties). <strong>Every 2nd-place bidder — including ALL bidders tied for 2nd place — forfeits their entire bid!</strong> 3rd place and lower are refunded.</li>
+                <li><strong className="text-slate-100">AI Fairness Guarantee:</strong> AI opponents bid solely from each box&apos;s public prize distribution and their personality — they never see your sealed bid or the hidden prize inside the box.</li>
               </ul>
             </div>
           )}

@@ -549,6 +549,82 @@ body {
   animation: pusherTrayPulse 0.36s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+/* Royal Scratch Cards, Tower Climber & Blind Auction Keyframes */
+@keyframes scratchWinPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes towerAscendPop {
+  0% {
+    transform: translateY(8px) scale(0.94);
+    opacity: 0.7;
+  }
+  65% {
+    transform: translateY(-2px) scale(1.03);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes auctionGavelSwing {
+  0% {
+    transform: rotate(-38deg);
+  }
+  45% {
+    transform: rotate(12deg);
+  }
+  65% {
+    transform: rotate(-16deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes auctionBoxOpen {
+  0% {
+    transform: scale(0.88) translateY(8px);
+    opacity: 0.6;
+  }
+  60% {
+    transform: scale(1.06) translateY(-4px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-scratch-win {
+  animation: scratchWinPulse 1.15s ease-in-out infinite;
+  will-change: transform;
+}
+
+.animate-tower-ascend {
+  animation: towerAscendPop 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-auction-gavel {
+  transform-origin: bottom right;
+  animation: auctionGavelSwing 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.animate-auction-box {
+  animation: auctionBoxOpen 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-mines-diamond,
   .animate-mines-bomb,
@@ -570,7 +646,11 @@ body {
   .animate-treasure-float,
   .animate-treasure-trap,
   .animate-treasure-torch,
-  .animate-pusher-tray {
+  .animate-pusher-tray,
+  .animate-scratch-win,
+  .animate-tower-ascend,
+  .animate-auction-gavel,
+  .animate-auction-box {
     animation: none;
   }
 }

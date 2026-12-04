@@ -1153,6 +1153,154 @@ class CasinoSoundEngine {
     this.playBigWin();
   }
 
+  // --- Royal Scratch Cards Synthesized SFX ---
+  public playScratchBrush() {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const bufferSize = Math.floor(this.ctx.sampleRate * 0.045);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+    }
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2800 + Math.random() * 600, now);
+    filter.Q.value = 1.8;
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.065 * this.settings.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    noise.start(now);
+  }
+
+  public playScratchPanelReveal(isWinningCell: boolean) {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = isWinningCell ? 'triangle' : 'sine';
+    osc.frequency.setValueAtTime(isWinningCell ? 880 : 480, now);
+    osc.frequency.exponentialRampToValueAtTime(isWinningCell ? 1320 : 620, now + 0.11);
+    gain.gain.setValueAtTime((isWinningCell ? 0.13 : 0.07) * this.settings.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
+
+  // --- Royal Tower Climber Synthesized SFX ---
+  public playTowerStepSafe(floorLevel: number = 1) {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const base = 440 * Math.pow(2, Math.min(16, (floorLevel - 1) * 1.5) / 12);
+    [base, base * 1.25, base * 1.5].forEach((freq, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + idx * 0.045;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.13 * this.settings.masterVolume, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.2);
+    });
+  }
+
+  public playTowerTrapFall() {
+    this.playTreasureTrap();
+  }
+
+  // --- Royal Blind Auction Synthesized SFX ---
+  public playAuctionBidPlaced() {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(990, now + 0.08);
+    gain.gain.setValueAtTime(0.12 * this.settings.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  public playAuctionGavelStrike() {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    // Double wooden gavel knock
+    [0, 0.18].forEach((offset, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(idx === 0 ? 290 : 250, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(72, now + offset + 0.11);
+      gain.gain.setValueAtTime(0.24 * this.settings.masterVolume, now + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.13);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.14);
+    });
+  }
+
+  public playAuctionTick() {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(1040, now);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.03);
+    gain.gain.setValueAtTime(0.06 * this.settings.masterVolume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+  }
+
+  public playMysteryBoxOpen() {
+    this.initContext();
+    if (!this.ctx || !this.settings.sfxEnabled) return;
+    const now = this.ctx.currentTime;
+    [392, 493.88, 587.33, 783.99, 1046.5].forEach((freq, i) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.065;
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.13 * this.settings.masterVolume, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  }
+
   // Lounge Ambient Chord Drone
   private startAmbientMusic() {
     if (this.ambientInterval) return;

@@ -40,6 +40,9 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     { id: 'deal_no_deal', label: 'Deal or No Deal' },
     { id: 'treasure_trail', label: 'Treasure Trail' },
     { id: 'coin_pusher', label: 'Coin Pusher' },
+    { id: 'scratch_cards', label: 'Scratch Cards' },
+    { id: 'tower_climber', label: 'Tower Climber' },
+    { id: 'blind_auction', label: 'Blind Auction' },
   ];
 
   return (
@@ -565,6 +568,94 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     <li>• Lane selection is visual and never alters published probabilities</li>
                     <li>• Gross Payout = <span className="font-mono text-slate-200">round(Bet × Multiplier)</span> (includes original stake)</li>
                     <li>• Net Profit/Loss = <span className="font-mono text-slate-200">Gross Payout − Bet</span>, settled once per drop</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedGame === 'scratch_cards' && (
+            <div className="space-y-4">
+              <h3 className="font-serif font-bold text-amber-300 text-base">Royal Scratch Cards – 6 Editions &amp; 95% RTP Rules</h3>
+              <p>
+                Choose from six distinct luxury scratch-off editions priced from 10 to 500 virtual coins. Scratch all 9 metallic foil panels using your mouse, finger, or the Reveal All button to uncover matching combinations.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">6 Ticket Editions</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• <span className="text-emerald-300 font-bold">Lucky 7 (10 c):</span> Match 3 numbers · up to 25×</li>
+                    <li>• <span className="text-amber-300 font-bold">Golden Fortune (25 c):</span> Gold relics · up to 40×</li>
+                    <li>• <span className="text-cyan-300 font-bold">Diamond Rush (50 c):</span> Gems + 2× Prism · up to 80×</li>
+                    <li>• <span className="text-purple-300 font-bold">Royal Jackpot (100 c):</span> Imperial regalia · up to 100×</li>
+                    <li>• <span className="text-rose-300 font-bold">Mega Millions (250 c):</span> Cash &amp; Double Match · up to 200×</li>
+                    <li>• <span className="text-yellow-300 font-bold">Mystery Vault (500 c):</span> Vault + Master Key · up to 250×</li>
+                  </ul>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">Fairness &amp; Payouts</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• Every edition is calibrated to exact <span className="text-emerald-400 font-bold">95.00% RTP</span></li>
+                    <li>• Ticket outcome is locked via <span className="font-mono text-slate-200">crypto.getRandomValues</span> upon purchase</li>
+                    <li>• Decoy cells never form accidental winning matches</li>
+                    <li>• Toggle Instant mode or click Reveal All for rapid play</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedGame === 'tower_climber' && (
+            <div className="space-y-4">
+              <h3 className="font-serif font-bold text-amber-300 text-base">Royal Tower Climber – 10-Floor Spire Rules</h3>
+              <p>
+                Ascend a 10-level royal tower where every floor features 3 stone tiles: 2 safe tiles and 1 hidden trap. Survive each floor to climb higher multipliers, or collect your winnings after any cleared floor.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">Gameplay &amp; Reveal</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• All 10 floors are pre-locked via <span className="font-mono text-slate-200">crypto.getRandomValues</span> before Floor 1</li>
+                    <li>• Each floor has exactly <span className="text-emerald-400 font-bold">2 Safe</span> and <span className="text-rose-400 font-bold">1 Trap</span></li>
+                    <li>• Collect Winnings or Continue Climbing after every safe floor</li>
+                    <li>• Clearing Floor 10 automatically settles the 54.78× summit reward</li>
+                    <li>• Full 10-floor layout is revealed upon round completion</li>
+                  </ul>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">Exact 95% RTP Multipliers</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• Formula: <span className="font-mono text-amber-300">M(k) = 0.95 / (2/3)^k</span></li>
+                    <li>• L1: 1.425× · L2: 2.1375× · L3: 3.2063× · L5: 7.214×</li>
+                    <li>• L8: 24.35× · L9: 36.52× · <span className="text-amber-300 font-bold">L10: 54.7818×</span></li>
+                    <li>• Gross Payout = <span className="font-mono text-slate-200">round(Bet × M(k))</span> (10–5,000 coins)</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {selectedGame === 'blind_auction' && (
+            <div className="space-y-4">
+              <h3 className="font-serif font-bold text-amber-300 text-base">Royal Blind Auction – Mystery Boxes &amp; 3 Formats</h3>
+              <p>
+                Compete against 4 fair AI bidders (Conservative, Aggressive, Strategic, and Wildcard) for 5 tiers of sealed Mystery Boxes from Bronze to Royal Jackpot. Each box&apos;s hidden prize is pre-rolled from its published probability table before bidding opens.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">3 Auction Formats</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• <span className="text-amber-300 font-bold">Secret Blind:</span> Sealed single bid. Highest wins (earliest breaks ties); losing bids are 100% refunded.</li>
+                    <li>• <span className="text-cyan-300 font-bold">Penny Auction:</span> Live open bids charge a non-refundable fee and reset the 8s timer; last bidder pays the hammer price and wins the box.</li>
+                    <li>• <span className="text-rose-300 font-bold">2nd-Place Risk:</span> Highest wins, but ALL 2nd-place bidders (including 2nd-place ties) forfeit their bid! 3rd+ are refunded.</li>
+                  </ul>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
+                  <div className="font-semibold text-amber-400 mb-1">AI Fairness &amp; Escrow</div>
+                  <ul className="space-y-1 text-xs">
+                    <li>• AI opponents never peek at your sealed bid or the hidden prize inside the box</li>
+                    <li>• Sealed bids are escrowed cleanly and refunded automatically if outbid (except 2nd-Place Penalty)</li>
+                    <li>• 5 Mystery Box tiers: Bronze, Silver, Gold, Diamond, and Royal Jackpot (up to 25,000 coins)</li>
                   </ul>
                 </div>
               </div>

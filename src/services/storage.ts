@@ -390,6 +390,66 @@ const INITIAL_ACHIEVEMENTS: Achievement[] = [
     target: 25,
     completed: false,
   },
+  {
+    id: 'scratch_first_win',
+    title: 'Golden Foil',
+    description: 'Win your first virtual prize in Royal Scratch Cards',
+    rewardCoins: 500,
+    iconName: 'Sparkles',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
+  {
+    id: 'scratch_jackpot',
+    title: 'Scratch Sovereign',
+    description: 'Hit a top jackpot tier on any Royal Scratch Card ticket',
+    rewardCoins: 3500,
+    iconName: 'Crown',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
+  {
+    id: 'tower_floor_5',
+    title: 'Halfway to Heaven',
+    description: 'Reach Floor 5 or higher in Royal Tower Climber',
+    rewardCoins: 1500,
+    iconName: 'ShieldCheck',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
+  {
+    id: 'tower_summit',
+    title: 'Spire Conqueror',
+    description: 'Clear all 10 floors in Royal Tower Climber',
+    rewardCoins: 5000,
+    iconName: 'Crown',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
+  {
+    id: 'auction_first_win',
+    title: 'Sold to the High Roller',
+    description: 'Win your first mystery box in Royal Blind Auction',
+    rewardCoins: 750,
+    iconName: 'Trophy',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
+  {
+    id: 'auction_royal_box',
+    title: 'VIP Collector',
+    description: 'Win a Diamond or Royal Jackpot Box in Royal Blind Auction',
+    rewardCoins: 3000,
+    iconName: 'Crown',
+    progress: 0,
+    target: 1,
+    completed: false,
+  },
 ];
 
 const INITIAL_QUESTS: DailyQuest[] = [
@@ -503,6 +563,39 @@ const INITIAL_QUESTS: DailyQuest[] = [
     completed: false,
     claimed: false,
   },
+  {
+    id: 'quest_scratch_3',
+    title: 'Lucky Scratcher',
+    description: 'Scratch 3 tickets in Royal Scratch Cards',
+    rewardCoins: 500,
+    gameId: 'scratch_cards',
+    progress: 0,
+    target: 3,
+    completed: false,
+    claimed: false,
+  },
+  {
+    id: 'quest_tower_3',
+    title: 'Tower Ascender',
+    description: 'Complete 3 climbs in Royal Tower Climber',
+    rewardCoins: 550,
+    gameId: 'tower_climber',
+    progress: 0,
+    target: 3,
+    completed: false,
+    claimed: false,
+  },
+  {
+    id: 'quest_auction_2',
+    title: 'Auction House Regular',
+    description: 'Participate in 2 auctions in Royal Blind Auction',
+    rewardCoins: 600,
+    gameId: 'blind_auction',
+    progress: 0,
+    target: 2,
+    completed: false,
+    claimed: false,
+  },
 ];
 
 class StorageManager {
@@ -566,6 +659,10 @@ class StorageManager {
       newBalance = profile.coins - roundedAmount;
       totalWagered += roundedAmount;
       xpGained = Math.max(5, Math.floor(roundedAmount / 20));
+    } else if (type === 'refund') {
+      // Escrow refund returns reserved coins cleanly without inflating totalWon or XP
+      newBalance = profile.coins + roundedAmount;
+      totalWagered = Math.max(0, totalWagered - roundedAmount);
     } else {
       // win, daily_reward, quest, reload
       newBalance = profile.coins + roundedAmount;

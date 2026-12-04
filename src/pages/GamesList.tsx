@@ -19,6 +19,9 @@ import {
   gameDealNoDealStageImg,
   gameTreasureTrailTempleImg,
   gameCoinPusherArcadeImg,
+  gameScratchCardsGoldImg,
+  gameTowerClimberSpireImg,
+  gameBlindAuctionHallImg,
 } from '../assets/images';
 
 interface GamesListProps {
@@ -233,6 +236,39 @@ const ALL_GAMES: GameCardItem[] = [
     maxBet: 5000,
     rulesHighlight: '5 Drop Lanes · Live Animated Pusher · Up to 2.25x · 95% RTP',
     image: gameCoinPusherArcadeImg,
+  },
+  {
+    id: 'scratch_cards',
+    title: 'Royal Scratch Cards',
+    category: 'table',
+    categoryLabel: 'Instant Win',
+    description: 'Scratch 9 metallic foil panels across 6 distinct luxury ticket editions from Lucky 7 to Mystery Vault. Supports finger/mouse scratching and Reveal All.',
+    minBet: 10,
+    maxBet: 500,
+    rulesHighlight: '6 Luxury Tickets · 2× Prism & Key Combos · Up to 250x · 95% RTP',
+    image: gameScratchCardsGoldImg,
+  },
+  {
+    id: 'tower_climber',
+    title: 'Royal Tower Climber',
+    category: 'arcade',
+    categoryLabel: 'Arcade Game',
+    description: 'Ascend a 10-level royal spire choosing 1 of 3 tiles per floor—2 safe stones and 1 hidden trap. Collect winnings after any floor or reach the 54.78x summit.',
+    minBet: 10,
+    maxBet: 5000,
+    rulesHighlight: '10 Tower Floors · 2 Safe / 1 Trap · Up to 54.78x · 95% RTP',
+    image: gameTowerClimberSpireImg,
+  },
+  {
+    id: 'blind_auction',
+    title: 'Royal Blind Auction',
+    category: 'arcade',
+    categoryLabel: 'Auction / Strategy',
+    description: 'Outsmart 4 distinct AI bidders for 5 tiers of sealed Mystery Boxes across Secret Blind, Penny Auction, and high-stakes Second-Place Risk formats.',
+    minBet: 20,
+    maxBet: 25000,
+    rulesHighlight: '5 Mystery Boxes · 3 Modes · 4 AI Personalities · Escrow Refunds',
+    image: gameBlindAuctionHallImg,
   },
 ];
 

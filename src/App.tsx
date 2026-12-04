@@ -41,6 +41,9 @@ import { BingoGame } from './games/bingo/BingoGame';
 import { DealNoDealGame } from './games/deal_no_deal/DealNoDealGame';
 import { TreasureTrailGame } from './games/treasure_trail/TreasureTrailGame';
 import { CoinPusherGame } from './games/coin_pusher/CoinPusherGame';
+import { ScratchCardsGame } from './games/scratch_cards/ScratchCardsGame';
+import { TowerClimberGame } from './games/tower_climber/TowerClimberGame';
+import { BlindAuctionGame } from './games/blind_auction/BlindAuctionGame';
 
 import { Sparkles, ArrowRight } from 'lucide-react';
 
@@ -423,6 +426,27 @@ export default function App() {
               setSelectedGameForRules('coin_pusher');
               setIsRulesOpen(true);
             }}
+            onBackToLobby={handleExitGame}
+          />
+        )}
+
+        {currentView === 'game_scratch_cards' && (
+          <ScratchCardsGame
+            onUpdateProfile={refreshProfile}
+            onBackToLobby={handleExitGame}
+          />
+        )}
+
+        {currentView === 'game_tower_climber' && (
+          <TowerClimberGame
+            onUpdateProfile={refreshProfile}
+            onBackToLobby={handleExitGame}
+          />
+        )}
+
+        {currentView === 'game_blind_auction' && (
+          <BlindAuctionGame
+            onUpdateProfile={refreshProfile}
             onBackToLobby={handleExitGame}
           />
         )}

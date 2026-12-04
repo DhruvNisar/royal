@@ -19,6 +19,9 @@ import {
   gameDealNoDealStageImg,
   gameTreasureTrailTempleImg,
   gameCoinPusherArcadeImg,
+  gameScratchCardsGoldImg,
+  gameTowerClimberSpireImg,
+  gameBlindAuctionHallImg,
 } from '../assets/images';
 import {
   Sparkles,
@@ -211,6 +214,36 @@ export const Lobby: React.FC<LobbyProps> = ({
       image: gameCoinPusherArcadeImg,
       badge: 'New Arcade',
     },
+    {
+      id: 'scratch_cards' as GameId,
+      title: 'Royal Scratch Cards',
+      subtitle: '6 Foil Editions · 3×3 Scratch Panels',
+      category: 'Instant Win',
+      minBet: '10 coins',
+      payout: 'Up to 250x',
+      image: gameScratchCardsGoldImg,
+      badge: 'New Instant',
+    },
+    {
+      id: 'tower_climber' as GameId,
+      title: 'Royal Tower Climber',
+      subtitle: '10-Floor Spire · 2 Safe / 1 Trap',
+      category: 'Arcade Game',
+      minBet: '10 coins',
+      payout: 'Up to 54.78x',
+      image: gameTowerClimberSpireImg,
+      badge: 'New Arcade',
+    },
+    {
+      id: 'blind_auction' as GameId,
+      title: 'Royal Blind Auction',
+      subtitle: '5 Mystery Boxes · 3 Auction Modes',
+      category: 'Auction / Strategy',
+      minBet: '20 coins',
+      payout: 'Up to 25,000 c',
+      image: gameBlindAuctionHallImg,
+      badge: 'New VIP',
+    },
   ];
 
   return (
@@ -323,7 +356,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               }}
               className="text-xs font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1"
             >
-              <span>View All 17 Games</span>
+              <span>View All 20 Games</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
