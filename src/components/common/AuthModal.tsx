@@ -15,7 +15,7 @@ import {
 import { useFirebase } from '../../contexts/FirebaseContext';
 import { soundManager } from '../../services/sound';
 
-export type AuthModalMode = 'signin' | 'register' | 'forgot';
+export type AuthModalMode = 'signin' | 'register' | 'forgot' | 'upgrade';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -39,6 +39,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     registerWithEmail,
     sendPasswordReset,
     signInAsGuest,
+    linkGuestWithEmail,
+    linkGuestWithGoogle,
   } = useFirebase();
 
   const [mode, setMode] = useState<AuthModalMode>(initialMode);
@@ -56,7 +58,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   // Reset transient feedback whenever modal opens or initialMode changes
   useEffect(() => {
     if (isOpen) {
-      setMode(initialMode);
+      setMode(initialMode === 'upgrade' && !isGuest ? 'register' : initialMode);
       setLocalError(null);
       setSuccessMessage(null);
       setPassword('');
@@ -66,7 +68,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       setActiveAction('none');
       clearAuthError();
     }
-  }, [isOpen, initialMode, clearAuthError]);
+  }, [isOpen, initialMode, isGuest, clearAuthError]);
 
   // Close cleanly on Escape key when not actively submitting
   useEffect(() => {
@@ -114,6 +116,27 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
 
+    if (mode === 'upgrade' && isGuest) {
+      if (password.length < 6) {
+        setLocalError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setLocalError('Passwords do not match. Please confirm your password.');
+        return;
+      }
+
+      setActiveAction('email');
+      const res = await linkGuestWithEmail(email, password, confirmPassword);
+      setActiveAction('none');
+      if (res.success) {
+        onClose();
+      } else if (res.error) {
+        setLocalError(res.error);
+      }
+      return;
+    }
+
     if (mode === 'register') {
       if (password.length < 6) {
         setLocalError('Password must be at least 6 characters long.');
@@ -152,7 +175,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setSuccessMessage(null);
     clearAuthError();
     setActiveAction('google');
-    const res = await signInWithGoogle();
+    const res =
+      mode === 'upgrade' && isGuest
+        ? await linkGuestWithGoogle()
+        : await signInWithGoogle();
     setActiveAction('none');
     if (res.success) {
       onClose();
@@ -176,8 +202,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const needsConfirmPassword = mode === 'register' || mode === 'upgrade';
   const passwordsMismatch =
-    mode === 'register' &&
+    needsConfirmPassword &&
     confirmPassword.length > 0 &&
     password !== confirmPassword;
 
@@ -213,6 +240,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ? 'Royal Ace Sign In'
                   : mode === 'register'
                   ? 'Create Royal Account'
+                  : mode === 'upgrade'
+                  ? 'Upgrade Guest Account'
                   : 'Reset Password'}
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -236,26 +265,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </div>
 
         <div className="p-5 sm:p-6 space-y-5">
-          {/* Existing Anonymous Guest Switch Notice */}
+          {/* Existing Anonymous Guest Switch / Upgrade Notice */}
           {user && isGuest && (
             <div className="p-3 rounded-xl bg-amber-950/35 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-200/90">
               <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
               <span>
-                You are currently in a temporary Guest session. Signing in or
-                creating a permanent account switches to a separate account
-                (guest progress is not merged automatically).
+                {mode === 'upgrade'
+                  ? 'Link your current Guest session to Email or Google to permanently keep your virtual chips, stats, and player ID.'
+                  : 'You are in a temporary Guest session. Use "Save Guest" to keep your current chips, or Sign In to switch to an existing account without overwriting wallets.'}
               </span>
             </div>
           )}
 
-          {/* Mode Tabs (Sign In / Create Account) */}
+          {/* Mode Tabs */}
           {mode !== 'forgot' ? (
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#0b0d13] border border-slate-800">
+            <div
+              className={`grid ${
+                user && isGuest ? 'grid-cols-3' : 'grid-cols-2'
+              } gap-1.5 p-1 rounded-xl bg-[#0b0d13] border border-slate-800`}
+            >
+              {user && isGuest && (
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={() => switchMode('upgrade')}
+                  className={`py-2 rounded-lg text-[11px] font-bold uppercase tracking-wider transition-all ${
+                    mode === 'upgrade'
+                      ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-md shadow-amber-500/20'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  Save Guest
+                </button>
+              )}
               <button
                 type="button"
                 disabled={authLoading}
                 onClick={() => switchMode('signin')}
-                className={`py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${
+                className={`py-2 rounded-lg text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all ${
                   mode === 'signin'
                     ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-md shadow-amber-500/20'
                     : 'text-slate-400 hover:text-slate-200'
@@ -267,13 +314,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 type="button"
                 disabled={authLoading}
                 onClick={() => switchMode('register')}
-                className={`py-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all ${
+                className={`py-2 rounded-lg text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all ${
                   mode === 'register'
                     ? 'bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 shadow-md shadow-amber-500/20'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Create Account
+                Create
               </button>
             </div>
           ) : (
@@ -364,7 +411,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={
-                      mode === 'register' ? 'new-password' : 'current-password'
+                      needsConfirmPassword ? 'new-password' : 'current-password'
                     }
                     value={password}
                     onChange={e => {
@@ -372,7 +419,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       if (localError) setLocalError(null);
                     }}
                     placeholder={
-                      mode === 'register'
+                      needsConfirmPassword
                         ? 'At least 6 characters'
                         : 'Enter your password'
                     }
@@ -397,7 +444,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
             )}
 
-            {mode === 'register' && (
+            {needsConfirmPassword && (
               <div className="space-y-1">
                 <label
                   htmlFor="auth-confirm-password"
@@ -479,6 +526,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   ? activeAction === 'email'
                     ? 'Creating Account...'
                     : 'Create Account'
+                  : mode === 'upgrade'
+                  ? activeAction === 'email'
+                    ? 'Linking Email...'
+                    : 'Link Email & Save Guest Chips'
                   : activeAction === 'reset'
                   ? 'Sending Link...'
                   : 'Send Password Reset Link'}
@@ -492,7 +543,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               <div className="relative flex items-center py-0.5">
                 <div className="flex-1 border-t border-slate-800" />
                 <span className="px-3 text-[10px] uppercase tracking-widest text-slate-500 font-semibold">
-                  Or continue with
+                  {mode === 'upgrade' ? 'Or link with' : 'Or continue with'}
                 </span>
                 <div className="flex-1 border-t border-slate-800" />
               </div>
@@ -532,36 +583,42 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     </svg>
                   )}
                   <span>
-                    {activeAction === 'google'
+                    {mode === 'upgrade'
+                      ? activeAction === 'google'
+                        ? 'Linking Google...'
+                        : 'Link Guest Session with Google'
+                      : activeAction === 'google'
                       ? 'Connecting Google...'
                       : 'Continue with Google'}
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  disabled={authLoading}
-                  onClick={handleGuestSignIn}
-                  className="w-full py-2.5 px-4 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/80 hover:border-amber-500/40 text-slate-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
-                >
-                  {activeAction === 'guest' ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
-                  ) : (
-                    <UserCheck className="w-4 h-4 text-amber-400 shrink-0" />
-                  )}
-                  <span>
-                    {isGuest
-                      ? 'Continue Current Guest Session'
-                      : activeAction === 'guest'
-                      ? 'Starting Guest Session...'
-                      : 'Play as Guest'}
-                  </span>
-                </button>
+                {mode !== 'upgrade' && (
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={handleGuestSignIn}
+                    className="w-full py-2.5 px-4 rounded-xl bg-slate-900/90 hover:bg-slate-800/90 border border-slate-700/80 hover:border-amber-500/40 text-slate-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all disabled:opacity-60"
+                  >
+                    {activeAction === 'guest' ? (
+                      <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                    ) : (
+                      <UserCheck className="w-4 h-4 text-amber-400 shrink-0" />
+                    )}
+                    <span>
+                      {isGuest
+                        ? 'Continue Current Guest Session'
+                        : activeAction === 'guest'
+                        ? 'Starting Guest Session...'
+                        : 'Play as Guest'}
+                    </span>
+                  </button>
+                )}
 
                 <p className="text-[11px] text-slate-400 text-center leading-relaxed px-1">
-                  Guest play assigns a unique session ID with no personal info
-                  required. Guest progress stays active across refreshes, but
-                  may be temporary if you sign out or clear browser data.
+                  {mode === 'upgrade'
+                    ? 'Linking preserves your exact Guest Player ID and virtual chip balance. If the email or Google account is already registered, linking is declined so no existing wallet is ever overwritten.'
+                    : 'Guest play assigns a unique session ID with no personal info required. Guest progress stays active across refreshes, but may be temporary if you sign out or clear browser data.'}
                 </p>
               </div>
             </>

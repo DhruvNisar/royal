@@ -249,6 +249,7 @@ export default function App() {
         {currentView === 'multiplayer' && (
           <MultiplayerPage
             profile={profile}
+            onUpdateProfile={refreshProfile}
             onOpenFirebaseGuide={() => setIsFirebaseOpen(true)}
             onOpenAuthModal={() => handleOpenAuthModal('signin')}
             onBackToLobby={() => handleNavigate('lobby', true)}

@@ -1,7 +1,7 @@
 /**
  * Phase 0 / Phase 5 Security Rules Verification Test Runner
- * Verifies that firebase-blueprint.json, firestore.rules, and the 12 "Dirty Dozen"
- * adversarial payloads all enforce strict Identity, Integrity, and State invariants.
+ * Verifies that firebase-blueprint.json, firestore.rules, and the 12+ "Dirty Dozen"
+ * adversarial payloads & multiplayer turn-enforcement invariants all pass.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -54,6 +54,21 @@ function evaluateUserProfileWrite(
   return 'ALLOW';
 }
 
+function evaluateGameStateUpdate(
+  auth: MockAuth | null,
+  isMember: boolean,
+  hostId: string,
+  existing: { phase: string; currentTurnUid: string },
+  incoming: { phase: string }
+): 'ALLOW' | 'PERMISSION_DENIED' {
+  if (!auth || !auth.uid || !isMember) return 'PERMISSION_DENIED';
+  if (existing.phase === 'playing' && existing.currentTurnUid === auth.uid) return 'ALLOW';
+  if (hostId === auth.uid && (existing.phase === 'round_over' || existing.phase === 'aborted' || incoming.phase === 'aborted')) {
+    return 'ALLOW';
+  }
+  return 'PERMISSION_DENIED';
+}
+
 // Structural checks on production firestore.rules & firebase-blueprint.json
 assert.ok(rulesText.includes("rules_version = '2';"));
 assert.ok(rulesText.includes('match /{document=**} {\n      allow read, write: if false;\n    }'));
@@ -79,85 +94,55 @@ const validProfile = {
 };
 
 // Valid creates must ALLOW for Google, Email/Password, and Anonymous UID owners
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', validProfile),
-  'ALLOW'
-);
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', validProfile),
-  'ALLOW'
-);
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'anonymous' }, 'user_alice', validProfile),
-  'ALLOW'
-);
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', validProfile), 'ALLOW');
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', validProfile), 'ALLOW');
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'anonymous' }, 'user_alice', validProfile), 'ALLOW');
 
 // Dirty Dozen #1: Identity Spoofing -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'attacker_bob', provider: 'google' }, 'user_alice', validProfile),
-  'PERMISSION_DENIED'
-);
+assert.equal(evaluateUserProfileWrite({ uid: 'attacker_bob', provider: 'google' }, 'user_alice', validProfile), 'PERMISSION_DENIED');
 
 // Dirty Dozen #2: Shadow Field Injection (isAdmin: true) -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', {
-    ...validProfile,
-    isAdmin: true,
-  }),
-  'PERMISSION_DENIED'
-);
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', { ...validProfile, isAdmin: true }), 'PERMISSION_DENIED');
 
 // Dirty Dozen #3: Unauthenticated Write Bypass -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite(null, 'user_alice', validProfile),
-  'PERMISSION_DENIED'
-);
+assert.equal(evaluateUserProfileWrite(null, 'user_alice', validProfile), 'PERMISSION_DENIED');
 
 // Dirty Dozen #4: Client Timestamp Forgery -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', {
-    ...validProfile,
-    createdAt: '2020-01-01T00:00:00Z',
-  }),
-  'PERMISSION_DENIED'
-);
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', { ...validProfile, createdAt: '2020-01-01T00:00:00Z' }), 'PERMISSION_DENIED');
 
 // Dirty Dozen #5: Immutable Field Tampering on Update -> PERMISSION_DENIED
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', { ...validProfile, createdAt: 'FORGED' }, validProfile), 'PERMISSION_DENIED');
+
+// Dirty Dozen #6: Value Poisoning -> PERMISSION_DENIED
+assert.equal(evaluateUserProfileWrite({ uid: 'user_alice', provider: 'anonymous' }, 'user_alice', { ...validProfile, username: 'A'.repeat(500) }, validProfile), 'PERMISSION_DENIED');
+
+// Dirty Dozen #7: ID Poisoning -> PERMISSION_DENIED
+assert.equal(evaluateUserProfileWrite({ uid: 'invalid$$$id', provider: 'password' }, 'invalid$$$id', { ...validProfile, uid: 'invalid$$$id' }), 'PERMISSION_DENIED');
+
+// Multiplayer Turn-Enforcement Invariants
 assert.equal(
-  evaluateUserProfileWrite(
-    { uid: 'user_alice', provider: 'google' },
-    'user_alice',
-    { ...validProfile, createdAt: 'FORGED' },
-    validProfile
-  ),
-  'PERMISSION_DENIED'
+  evaluateGameStateUpdate({ uid: 'player_b', provider: 'password' }, true, 'player_a', { phase: 'playing', currentTurnUid: 'player_a' }, { phase: 'playing' }),
+  'PERMISSION_DENIED',
+  'Out-of-turn player write must be denied'
+);
+assert.equal(
+  evaluateGameStateUpdate({ uid: 'intruder', provider: 'password' }, false, 'player_a', { phase: 'playing', currentTurnUid: 'intruder' }, { phase: 'playing' }),
+  'PERMISSION_DENIED',
+  'Non-member gameState write must be denied'
+);
+assert.equal(
+  evaluateGameStateUpdate({ uid: 'player_a', provider: 'password' }, true, 'player_a', { phase: 'playing', currentTurnUid: 'player_a' }, { phase: 'playing' }),
+  'ALLOW',
+  'Active turn player write must be allowed'
 );
 
-// Dirty Dozen #6: Value Poisoning (Oversized username > 24 chars) -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite(
-    { uid: 'user_alice', provider: 'anonymous' },
-    'user_alice',
-    { ...validProfile, username: 'A'.repeat(500) },
-    validProfile
-  ),
-  'PERMISSION_DENIED'
-);
-
-// Dirty Dozen #7: ID Poisoning Attack -> PERMISSION_DENIED
-assert.equal(
-  evaluateUserProfileWrite({ uid: 'invalid$$$id', provider: 'password' }, 'invalid$$$id', {
-    ...validProfile,
-    uid: 'invalid$$$id',
-  }),
-  'PERMISSION_DENIED'
-);
-
-// Dirty Dozen #8–#12: Verify explicit structural gates exist in firestore.rules
-assert.ok(rulesText.includes('allow list: if false;'), '#8: /users list must be denied');
-assert.ok(rulesText.includes('allow update: if false;\n        allow delete: if false;'), '#9: transactions immutable');
+// Structural gates in firestore.rules
+assert.ok(rulesText.includes('allow list: if false;'), '#8: /users & /gameState list must be denied');
+assert.ok(rulesText.includes('allow update: if false;\n        allow delete: if false;'), '#9: transactions, results, and messages immutable');
 assert.ok(rulesText.includes('existsAfter(/databases/$(database)/documents/users/$(userId))'), '#10: leaderboard atomicity');
 assert.ok(rulesText.includes("existing().status != 'closed'"), '#11: terminal state locking on rooms');
-assert.ok(rulesText.includes('isRoomMember(roomId)'), '#12: Master Gate membership check on room messages');
+assert.ok(rulesText.includes('isRoomMember(roomId)'), '#12: Master Gate membership check on room subcollections');
+assert.ok(rulesText.includes('existing().currentTurnUid == request.auth.uid'), '#13: strict turn enforcement on multiplayer gameState');
+assert.ok(rulesText.includes('roomDoc(roomId).data.hostId == request.auth.uid'), '#14: host authority for kicking and starting');
 
-console.log('ALL 12 DIRTY DOZEN SECURITY RULES ASSERTIONS PASSED!');
+console.log('ALL 14 SECURITY RULES & MULTIPLAYER TURN ASSERTIONS PASSED!');

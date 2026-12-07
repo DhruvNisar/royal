@@ -51,7 +51,15 @@ service cloud.firestore {
     }
 
     function isValidRoomStatus(status) {
-      return status is string && status in ['waiting', 'in_game', 'closed'];
+      return status is string && status in ['waiting', 'in_game', 'finished', 'closed'];
+    }
+
+    function isValidGamePhase(phase) {
+      return phase is string && phase in ['playing', 'round_over', 'aborted'];
+    }
+
+    function isValidGameStage(stage) {
+      return stage is string && stage in ['player_turns', 'dealer_turn', 'preflop', 'flop', 'turn', 'river', 'showdown'];
     }
 
     // =========================================================================
@@ -121,12 +129,12 @@ service cloud.firestore {
       return data.keys().hasAll([
           'roomId', 'code', 'name', 'gameId', 'hostId',
           'minBet', 'maxPlayers', 'status', 'isPublic',
-          'createdAt', 'updatedAt'
+          'memberCount', 'roundNumber', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'roomId', 'code', 'name', 'gameId', 'hostId',
           'minBet', 'maxPlayers', 'status', 'isPublic',
-          'createdAt', 'updatedAt'
+          'memberCount', 'roundNumber', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.roomId)
         && data.roomId == roomId
@@ -138,6 +146,8 @@ service cloud.firestore {
         && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6
         && isValidRoomStatus(data.status)
         && data.isPublic is bool
+        && data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 6
+        && data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 10000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -145,15 +155,16 @@ service cloud.firestore {
     function isValidRoomMember(data, roomId, memberId) {
       return data.keys().hasAll([
           'uid', 'roomId', 'name', 'avatar', 'chips',
-          'isHost', 'isReady', 'joinedAt', 'updatedAt'
+          'isHost', 'isReady', 'online', 'lastSeen',
+          'joinedAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
           'uid', 'roomId', 'name', 'avatar', 'chips',
-          'isHost', 'isReady', 'joinedAt', 'updatedAt'
+          'isHost', 'isReady', 'online', 'lastSeen',
+          'joinedAt', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.uid == memberId
-        && data.uid == request.auth.uid
         && isValidId(data.roomId)
         && data.roomId == roomId
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 24
@@ -161,8 +172,64 @@ service cloud.firestore {
         && data.chips is int && data.chips >= 0 && data.chips <= 100000000
         && data.isHost is bool
         && data.isReady is bool
+        && data.online is bool
+        && data.lastSeen is timestamp
         && data.joinedAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidGameState(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'gameId', 'roundId', 'roundNumber', 'phase', 'stage',
+          'minBet', 'pot', 'currentBet', 'currentTurnUid', 'turnOrder',
+          'deck', 'dealerCards', 'communityCards', 'seats', 'winnerUids',
+          'lastAction', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'gameId', 'roundId', 'roundNumber', 'phase', 'stage',
+          'minBet', 'pot', 'currentBet', 'currentTurnUid', 'turnOrder',
+          'deck', 'dealerCards', 'communityCards', 'seats', 'winnerUids',
+          'lastAction', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidRoomGame(data.gameId)
+        && isValidId(data.roundId) && data.roundId.size() <= 64
+        && data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 10000
+        && isValidGamePhase(data.phase)
+        && isValidGameStage(data.stage)
+        && data.minBet is int && data.minBet >= 10 && data.minBet <= 10000
+        && data.pot is int && data.pot >= 0 && data.pot <= 10000000
+        && data.currentBet is int && data.currentBet >= 0 && data.currentBet <= 1000000
+        && data.currentTurnUid is string && data.currentTurnUid.size() <= 128
+        && data.turnOrder is list && data.turnOrder.size() >= 2 && data.turnOrder.size() <= 6
+        && data.deck is list && data.deck.size() <= 104
+        && data.dealerCards is list && data.dealerCards.size() <= 12
+        && data.communityCards is list && data.communityCards.size() <= 5
+        && data.seats is map && data.seats.size() >= 2 && data.seats.size() <= 6
+        && data.winnerUids is list && data.winnerUids.size() <= 6
+        && data.lastAction is string && data.lastAction.size() >= 1 && data.lastAction.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomResult(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'roundId', 'roundNumber', 'gameId',
+          'summary', 'pot', 'winnerNames', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'roundId', 'roundNumber', 'gameId',
+          'summary', 'pot', 'winnerNames', 'createdAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.roundId) && data.roundId.size() <= 64
+        && data.roundNumber is int && data.roundNumber >= 1 && data.roundNumber <= 10000
+        && isValidRoomGame(data.gameId)
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200
+        && data.pot is int && data.pot >= 0 && data.pot <= 10000000
+        && data.winnerNames is list && data.winnerNames.size() <= 6
+        && data.createdAt is timestamp;
     }
 
     function isValidRoomMessage(data, roomId) {
@@ -287,19 +354,24 @@ service cloud.firestore {
     // COLLECTION 4: /rooms/{roomId} (Live Cloud Multiplayer Rooms)
     // =========================================================================
     match /rooms/{roomId} {
+      // Exact room lookup by roomId (code) is allowed for signed-in users so invitees
+      // can join private rooms by 6-char code; all private game state & chat live in
+      // member-only subcollections.
       allow get: if isVerifiedUser()
-        && isValidId(roomId)
-        && (existing().isPublic == true || existing().hostId == request.auth.uid || isRoomMember(roomId));
+        && isValidId(roomId);
 
+      // Only public waiting rooms appear in lobby listing queries.
       allow list: if isVerifiedUser()
         && existing().isPublic == true
-        && existing().status != 'closed';
+        && existing().status == 'waiting';
 
       allow create: if isVerifiedUser()
         && isValidId(roomId)
         && isValidRoom(incoming(), roomId)
         && incoming().hostId == request.auth.uid
         && incoming().status == 'waiting'
+        && incoming().memberCount == 1
+        && incoming().roundNumber == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
@@ -310,24 +382,55 @@ service cloud.firestore {
         && existing().status != 'closed'
         && incoming().roomId == existing().roomId
         && incoming().code == existing().code
-        && incoming().hostId == existing().hostId
         && incoming().gameId == existing().gameId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Host Starts Game (waiting -> in_game)
+          // Action 1: Host Lifecycle (start round, next round, return to lobby, finish, or close)
           (
             existing().hostId == request.auth.uid
-            && existing().status == 'waiting'
-            && incoming().status == 'in_game'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().hostId == existing().hostId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'roundNumber', 'updatedAt'])
+            && incoming().roundNumber >= existing().roundNumber
+            && incoming().roundNumber <= existing().roundNumber + 1
           )
           ||
-          // Action 2: Host Closes Room (terminal lock)
+          // Action 2: New Player Joins Waiting Room (atomic memberCount + 1)
           (
-            existing().hostId == request.auth.uid
-            && incoming().status == 'closed'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            incoming().hostId == existing().hostId
+            && existing().status == 'waiting'
+            && incoming().status == 'waiting'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+            && incoming().memberCount == existing().memberCount + 1
+            && incoming().memberCount <= existing().maxPlayers
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid))
+          )
+          ||
+          // Action 3: Member Leaves or Host Kicks Player (atomic memberCount - 1; closes if empty)
+          (
+            isRoomMember(roomId)
+            && incoming().hostId == existing().hostId
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberCount', 'status', 'updatedAt'])
+            && incoming().memberCount == existing().memberCount - 1
+            && incoming().memberCount >= 0
+            && (
+              (incoming().memberCount == 0 && incoming().status == 'closed')
+              ||
+              (incoming().memberCount > 0 && incoming().status == existing().status)
+            )
+          )
+          ||
+          // Action 4: Safe Host Transfer (host leaves while others remain OR offline takeover)
+          (
+            isRoomMember(roomId)
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostId', 'memberCount', 'updatedAt'])
+            && incoming().memberCount >= 1
+            && (
+              incoming().memberCount == existing().memberCount
+              || incoming().memberCount == existing().memberCount - 1
+            )
+            && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(incoming().hostId))
           )
         );
 
@@ -341,7 +444,7 @@ service cloud.firestore {
           && isValidId(roomId)
           && isValidId(memberId)
           && roomExists(roomId)
-          && (roomDoc(roomId).data.isPublic == true || isRoomMember(roomId));
+          && (memberId == request.auth.uid || roomDoc(roomId).data.isPublic == true || isRoomMember(roomId));
 
         allow list: if isVerifiedUser()
           && isValidId(roomId)
@@ -356,36 +459,139 @@ service cloud.firestore {
           && isValidRoomMember(incoming(), roomId, memberId)
           && incoming().joinedAt == request.time
           && incoming().updatedAt == request.time
+          && incoming().lastSeen == request.time
           && existsAfter(/databases/$(database)/documents/rooms/$(roomId))
-          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed'
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status == 'waiting'
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberCount <= getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.maxPlayers
           && incoming().isHost == (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid);
 
         allow update: if isVerifiedUser()
           && isValidId(roomId)
           && isValidId(memberId)
-          && memberId == request.auth.uid
           && isValidRoomMember(incoming(), roomId, memberId)
           && incoming().uid == existing().uid
           && incoming().roomId == existing().roomId
-          && incoming().isHost == existing().isHost
           && incoming().joinedAt == existing().joinedAt
           && incoming().updatedAt == request.time
           && roomExists(roomId)
           && roomDoc(roomId).data.status != 'closed'
           && (
-            // Action: Toggle Ready or Sync Seat Stack
-            incoming().diff(existing()).affectedKeys().hasOnly(['isReady', 'chips', 'name', 'avatar', 'updatedAt'])
+            // Action 1: Self updates ready state, presence heartbeat, chips, or profile display
+            (
+              memberId == request.auth.uid
+              && incoming().isHost == existing().isHost
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'isReady', 'chips', 'name', 'avatar', 'online', 'lastSeen', 'updatedAt'
+              ])
+            )
+            ||
+            // Action 2: Host Transfer Promotion (must match new hostId on room doc)
+            (
+              isRoomMember(roomId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'updatedAt'])
+              && incoming().isHost == true
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == memberId
+            )
+            ||
+            // Action 3: Offline Host Demotion (when hostId transfers away)
+            (
+              isRoomMember(roomId)
+              && incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'updatedAt'])
+              && incoming().isHost == false
+              && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostId != memberId
+            )
           );
 
         allow delete: if isVerifiedUser()
           && isValidId(roomId)
           && isValidId(memberId)
-          && memberId == request.auth.uid
-          && roomExists(roomId);
+          && roomExists(roomId)
+          && (memberId == request.auth.uid || roomDoc(roomId).data.hostId == request.auth.uid);
       }
 
       // =======================================================================
-      // COLLECTION 6: /rooms/{roomId}/messages/{messageId} (Table Chat)
+      // COLLECTION 6: /rooms/{roomId}/gameState/{stateId} (Member-Only Live State)
+      // =======================================================================
+      match /gameState/{stateId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && stateId == 'current'
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && stateId == 'current'
+          && roomExists(roomId)
+          && roomDoc(roomId).data.hostId == request.auth.uid
+          && isRoomMember(roomId)
+          && isValidGameState(incoming(), roomId)
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && stateId == 'current'
+          && roomExists(roomId)
+          && roomDoc(roomId).data.status != 'closed'
+          && isRoomMember(roomId)
+          && isValidGameState(incoming(), roomId)
+          && incoming().roomId == existing().roomId
+          && incoming().gameId == existing().gameId
+          && incoming().updatedAt == request.time
+          && (
+            // Action 1: Active Turn Player Executes Move
+            (
+              existing().phase == 'playing'
+              && existing().currentTurnUid == request.auth.uid
+            )
+            ||
+            // Action 2: Host Deals Next Round or Aborts Stuck Round
+            (
+              roomDoc(roomId).data.hostId == request.auth.uid
+              && (
+                existing().phase == 'round_over'
+                || existing().phase == 'aborted'
+                || incoming().phase == 'aborted'
+              )
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // =======================================================================
+      // COLLECTION 7: /rooms/{roomId}/results/{resultId} (Immutable Round History)
+      // =======================================================================
+      match /results/{resultId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(resultId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(roomId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(resultId)
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && isValidRoomResult(incoming(), roomId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // =======================================================================
+      // COLLECTION 8: /rooms/{roomId}/messages/{messageId} (Table Chat)
       // =======================================================================
       match /messages/{messageId} {
         allow get: if isVerifiedUser()

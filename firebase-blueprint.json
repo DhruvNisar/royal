@@ -239,12 +239,20 @@
         },
         "status": {
           "type": "string",
-          "enum": ["waiting", "in_game", "closed"],
+          "enum": ["waiting", "in_game", "finished", "closed"],
           "description": "Current room lifecycle state."
         },
         "isPublic": {
           "type": "boolean",
           "description": "Whether the room appears in public lobby queries."
+        },
+        "memberCount": {
+          "type": "integer",
+          "description": "Atomic count of currently seated players (0 to 6)."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Current round counter (0 to 10000)."
         },
         "createdAt": {
           "type": "string",
@@ -267,13 +275,15 @@
         "maxPlayers",
         "status",
         "isPublic",
+        "memberCount",
+        "roundNumber",
         "createdAt",
         "updatedAt"
       ]
     },
     "RoomMemberDoc": {
       "title": "Room Member",
-      "description": "Seated player inside a multiplayer room subcollection.",
+      "description": "Seated player inside a multiplayer room subcollection with presence heartbeat.",
       "type": "object",
       "properties": {
         "uid": {
@@ -313,6 +323,15 @@
           "type": "boolean",
           "description": "Ready status for starting the hand."
         },
+        "online": {
+          "type": "boolean",
+          "description": "Current real-time connection status."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest presence heartbeat."
+        },
         "joinedAt": {
           "type": "string",
           "format": "date-time",
@@ -332,8 +351,182 @@
         "chips",
         "isHost",
         "isReady",
+        "online",
+        "lastSeen",
         "joinedAt",
         "updatedAt"
+      ]
+    },
+    "RoomGameStateDoc": {
+      "title": "Multiplayer Room Game State",
+      "description": "Private member-only synchronized turn-based game state for Blackjack 21 or Texas Hold'em.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["poker", "blackjack"],
+          "description": "Active multiplayer game type."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Unique round identifier for idempotent settlement."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Sequential round number."
+        },
+        "phase": {
+          "type": "string",
+          "enum": ["playing", "round_over", "aborted"],
+          "description": "Current round phase."
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["player_turns", "dealer_turn", "preflop", "flop", "turn", "river", "showdown"],
+          "description": "Game-specific sub-stage."
+        },
+        "minBet": {
+          "type": "integer",
+          "description": "Minimum bet for this round."
+        },
+        "pot": {
+          "type": "integer",
+          "description": "Current shared pot or total table stakes."
+        },
+        "currentBet": {
+          "type": "integer",
+          "description": "Current bet to call in Poker."
+        },
+        "currentTurnUid": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "description": "UID of the player authorized to act next (empty string when round_over)."
+        },
+        "turnOrder": {
+          "type": "array",
+          "description": "Bounded ordered list of seated UIDs (max 6)."
+        },
+        "deck": {
+          "type": "array",
+          "description": "Remaining shuffled cards in the current shoe (max 104)."
+        },
+        "dealerCards": {
+          "type": "array",
+          "description": "Dealer cards for Blackjack 21 (max 12)."
+        },
+        "communityCards": {
+          "type": "array",
+          "description": "Community cards for Texas Hold'em (max 5)."
+        },
+        "seats": {
+          "type": "object",
+          "description": "Map keyed by player UID containing cards, bets, status, score, and round outcome."
+        },
+        "winnerUids": {
+          "type": "array",
+          "description": "List of winning player UIDs at round settlement (max 6)."
+        },
+        "lastAction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Summary of the latest synchronized action."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest state transition."
+        }
+      },
+      "required": [
+        "roomId",
+        "gameId",
+        "roundId",
+        "roundNumber",
+        "phase",
+        "stage",
+        "minBet",
+        "pot",
+        "currentBet",
+        "currentTurnUid",
+        "turnOrder",
+        "deck",
+        "dealerCards",
+        "communityCards",
+        "seats",
+        "winnerUids",
+        "lastAction",
+        "updatedAt"
+      ]
+    },
+    "RoomResultDoc": {
+      "title": "Multiplayer Room Round Result",
+      "description": "Immutable completed round summary for multiplayer room history.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Round identifier."
+        },
+        "roundNumber": {
+          "type": "integer",
+          "description": "Sequential round number."
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["poker", "blackjack"],
+          "description": "Played game type."
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Human-readable outcome summary."
+        },
+        "pot": {
+          "type": "integer",
+          "description": "Total pot or table stakes."
+        },
+        "winnerNames": {
+          "type": "array",
+          "description": "List of winner names (max 6)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when round completed."
+        }
+      },
+      "required": [
+        "roomId",
+        "roundId",
+        "roundNumber",
+        "gameId",
+        "summary",
+        "pot",
+        "winnerNames",
+        "createdAt"
       ]
     },
     "RoomMessageDoc": {
@@ -401,7 +594,15 @@
     },
     "/rooms/{roomId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/RoomMemberDoc" },
-      "description": "Seated members inside each multiplayer room."
+      "description": "Seated members inside each multiplayer room with presence."
+    },
+    "/rooms/{roomId}/gameState/{stateId}": {
+      "schema": { "$ref": "#/entities/RoomGameStateDoc" },
+      "description": "Private member-only synchronized turn-based game state."
+    },
+    "/rooms/{roomId}/results/{resultId}": {
+      "schema": { "$ref": "#/entities/RoomResultDoc" },
+      "description": "Immutable completed round results for room history."
     },
     "/rooms/{roomId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/RoomMessageDoc" },

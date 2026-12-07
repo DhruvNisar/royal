@@ -292,12 +292,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
                     disabled={authLoading}
                     onClick={() => {
                       soundManager.playButtonClick();
-                      onOpenAuthModal('register');
+                      onOpenAuthModal('upgrade');
                     }}
                     className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-60"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>Sign In / Create Account</span>
+                    <span>Upgrade & Save Guest</span>
                   </button>
                 )}
                 <button
