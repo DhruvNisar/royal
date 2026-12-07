@@ -47,7 +47,9 @@ service cloud.firestore {
     }
 
     function isValidRoomGame(gameId) {
-      return gameId is string && gameId in ['poker', 'blackjack'];
+      return gameId is string && gameId in [
+        'blackjack', 'poker', 'teen_patti', 'roulette', 'dice', 'hilo', 'horse_racing'
+      ];
     }
 
     function isValidRoomStatus(status) {
@@ -59,7 +61,25 @@ service cloud.firestore {
     }
 
     function isValidGameStage(stage) {
-      return stage is string && stage in ['player_turns', 'dealer_turn', 'preflop', 'flop', 'turn', 'river', 'showdown'];
+      return stage is string && stage in [
+        'player_turns', 'dealer_turn',
+        'preflop', 'flop', 'turn', 'river',
+        'betting', 'spinning', 'rolling', 'revealing', 'racing',
+        'sideshow', 'showdown'
+      ];
+    }
+
+    function isValidActionType(actionType) {
+      return actionType is string && actionType in [
+        'roulette_bets', 'dice_pick', 'hilo_pick', 'horse_pick', 'teen_patti_seen'
+      ];
+    }
+
+    function isValidRoomSettings(settings) {
+      return settings is map
+        && settings.keys().hasOnly(['betTimerSec', 'totalRounds'])
+        && (!('betTimerSec' in settings) || (settings.betTimerSec is int && settings.betTimerSec >= 10 && settings.betTimerSec <= 60))
+        && (!('totalRounds' in settings) || (settings.totalRounds is int && settings.totalRounds >= 1 && settings.totalRounds <= 15));
     }
 
     // =========================================================================
@@ -134,7 +154,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'roomId', 'code', 'name', 'gameId', 'hostId',
           'minBet', 'maxPlayers', 'status', 'isPublic',
-          'memberCount', 'roundNumber', 'createdAt', 'updatedAt'
+          'memberCount', 'roundNumber', 'settings', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.roomId)
         && data.roomId == roomId
@@ -143,11 +163,12 @@ service cloud.firestore {
         && isValidRoomGame(data.gameId)
         && isValidId(data.hostId)
         && data.minBet is int && data.minBet >= 10 && data.minBet <= 10000
-        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 8
         && isValidRoomStatus(data.status)
         && data.isPublic is bool
-        && data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 6
+        && data.memberCount is int && data.memberCount >= 0 && data.memberCount <= 8
         && data.roundNumber is int && data.roundNumber >= 0 && data.roundNumber <= 10000
+        && (!('settings' in data) || isValidRoomSettings(data.settings))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -189,7 +210,7 @@ service cloud.firestore {
           'roomId', 'gameId', 'roundId', 'roundNumber', 'phase', 'stage',
           'minBet', 'pot', 'currentBet', 'currentTurnUid', 'turnOrder',
           'deck', 'dealerCards', 'communityCards', 'seats', 'winnerUids',
-          'lastAction', 'updatedAt'
+          'lastAction', 'payload', 'updatedAt'
         ])
         && isValidId(data.roomId)
         && data.roomId == roomId
@@ -202,13 +223,49 @@ service cloud.firestore {
         && data.pot is int && data.pot >= 0 && data.pot <= 10000000
         && data.currentBet is int && data.currentBet >= 0 && data.currentBet <= 1000000
         && data.currentTurnUid is string && data.currentTurnUid.size() <= 128
-        && data.turnOrder is list && data.turnOrder.size() >= 2 && data.turnOrder.size() <= 6
+        && data.turnOrder is list && data.turnOrder.size() >= 2 && data.turnOrder.size() <= 8
         && data.deck is list && data.deck.size() <= 104
         && data.dealerCards is list && data.dealerCards.size() <= 12
-        && data.communityCards is list && data.communityCards.size() <= 5
-        && data.seats is map && data.seats.size() >= 2 && data.seats.size() <= 6
-        && data.winnerUids is list && data.winnerUids.size() <= 6
+        && data.communityCards is list && data.communityCards.size() <= 12
+        && data.seats is map && data.seats.size() >= 2 && data.seats.size() <= 8
+        && data.winnerUids is list && data.winnerUids.size() <= 8
         && data.lastAction is string && data.lastAction.size() >= 1 && data.lastAction.size() <= 160
+        && (!('payload' in data) || (data.payload is map && data.payload.size() <= 24))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateHand(data, roomId, memberId) {
+      return data.keys().hasAll(['roomId', 'uid', 'roundId', 'cards', 'updatedAt'])
+        && data.keys().hasOnly(['roomId', 'uid', 'roundId', 'cards', 'updatedAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.uid)
+        && data.uid == memberId
+        && isValidId(data.roundId) && data.roundId.size() <= 64
+        && data.cards is list && data.cards.size() <= 4
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPlayerAction(data, roomId, memberId) {
+      return data.keys().hasAll([
+          'roomId', 'uid', 'roundId', 'gameId', 'actionType',
+          'locked', 'totalBet', 'payload', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'uid', 'roundId', 'gameId', 'actionType',
+          'locked', 'totalBet', 'payload', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.uid)
+        && data.uid == memberId
+        && data.uid == request.auth.uid
+        && isValidId(data.roundId) && data.roundId.size() <= 64
+        && isValidRoomGame(data.gameId)
+        && isValidActionType(data.actionType)
+        && data.locked is bool
+        && data.totalBet is int && data.totalBet >= 0 && data.totalBet <= 1000000
+        && data.payload is map && data.payload.size() <= 16
         && data.updatedAt is timestamp;
     }
 
@@ -228,7 +285,7 @@ service cloud.firestore {
         && isValidRoomGame(data.gameId)
         && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 200
         && data.pot is int && data.pot >= 0 && data.pot <= 10000000
-        && data.winnerNames is list && data.winnerNames.size() <= 6
+        && data.winnerNames is list && data.winnerNames.size() <= 8
         && data.createdAt is timestamp;
     }
 
@@ -257,6 +314,10 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
     }
 
+    function gameStateDoc(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)/gameState/current);
+    }
+
     // =========================================================================
     // COLLECTION 1: /users/{userId} (Owner-Only Private Profile)
     // =========================================================================
@@ -279,10 +340,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          // Action 1: Profile Customization (nickname / avatar)
           incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatar', 'updatedAt'])
           ||
-          // Action 2: Gameplay Bankroll & Stats Sync
           incoming().diff(existing()).affectedKeys().hasOnly([
             'username', 'avatar', 'coins', 'xp', 'level',
             'gamesPlayed', 'gamesWon', 'totalWon', 'totalWagered', 'updatedAt'
@@ -351,16 +410,12 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // COLLECTION 4: /rooms/{roomId} (Live Cloud Multiplayer Rooms)
+    // COLLECTION 4: /rooms/{roomId} (Live Cloud Multiplayer Rooms — All 7 Games)
     // =========================================================================
     match /rooms/{roomId} {
-      // Exact room lookup by roomId (code) is allowed for signed-in users so invitees
-      // can join private rooms by 6-char code; all private game state & chat live in
-      // member-only subcollections.
       allow get: if isVerifiedUser()
         && isValidId(roomId);
 
-      // Only public waiting rooms appear in lobby listing queries.
       allow list: if isVerifiedUser()
         && existing().isPublic == true
         && existing().status == 'waiting';
@@ -476,7 +531,6 @@ service cloud.firestore {
           && roomExists(roomId)
           && roomDoc(roomId).data.status != 'closed'
           && (
-            // Action 1: Self updates ready state, presence heartbeat, chips, or profile display
             (
               memberId == request.auth.uid
               && incoming().isHost == existing().isHost
@@ -485,7 +539,6 @@ service cloud.firestore {
               ])
             )
             ||
-            // Action 2: Host Transfer Promotion (must match new hostId on room doc)
             (
               isRoomMember(roomId)
               && incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'updatedAt'])
@@ -493,7 +546,6 @@ service cloud.firestore {
               && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == memberId
             )
             ||
-            // Action 3: Offline Host Demotion (when hostId transfers away)
             (
               isRoomMember(roomId)
               && incoming().diff(existing()).affectedKeys().hasOnly(['isHost', 'updatedAt'])
@@ -541,20 +593,27 @@ service cloud.firestore {
           && incoming().gameId == existing().gameId
           && incoming().updatedAt == request.time
           && (
-            // Action 1: Active Turn Player Executes Move
+            // Action 1: Active Turn Player Executes Move (Blackjack / Poker / Teen Patti)
             (
               existing().phase == 'playing'
               && existing().currentTurnUid == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'phase', 'stage', 'pot', 'currentBet', 'currentTurnUid',
+                'deck', 'dealerCards', 'communityCards', 'seats', 'winnerUids',
+                'lastAction', 'payload', 'updatedAt'
+              ])
             )
             ||
-            // Action 2: Host Deals Next Round or Aborts Stuck Round
+            // Action 2: Host Authoritative Lifecycle (dealing next round, resolving simultaneous rounds,
+            // resolving showdowns/sideshows, advancing timers, or aborting stuck round)
             (
               roomDoc(roomId).data.hostId == request.auth.uid
-              && (
-                existing().phase == 'round_over'
-                || existing().phase == 'aborted'
-                || incoming().phase == 'aborted'
-              )
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'roundId', 'roundNumber', 'phase', 'stage', 'minBet',
+                'pot', 'currentBet', 'currentTurnUid', 'turnOrder',
+                'deck', 'dealerCards', 'communityCards', 'seats', 'winnerUids',
+                'lastAction', 'payload', 'updatedAt'
+              ])
             )
           );
 
@@ -562,7 +621,101 @@ service cloud.firestore {
       }
 
       // =======================================================================
-      // COLLECTION 7: /rooms/{roomId}/results/{resultId} (Immutable Round History)
+      // COLLECTION 7: /rooms/{roomId}/privateHands/{memberId} (Owner-Isolated Cards)
+      // =======================================================================
+      match /privateHands/{memberId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && (memberId == request.auth.uid || roomDoc(roomId).data.hostId == request.auth.uid);
+
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && isValidPrivateHand(incoming(), roomId, memberId)
+          && incoming().updatedAt == request.time
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && roomDoc(roomId).data.hostId == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && isValidPrivateHand(incoming(), roomId, memberId)
+          && incoming().roomId == existing().roomId
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['roundId', 'cards', 'updatedAt'])
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && roomDoc(roomId).data.hostId == request.auth.uid;
+
+        allow delete: if false;
+      }
+
+      // =======================================================================
+      // COLLECTION 8: /rooms/{roomId}/actions/{memberId} (Simultaneous Player Submissions)
+      // =======================================================================
+      match /actions/{memberId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(roomId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidPlayerAction(incoming(), roomId, memberId)
+          && incoming().updatedAt == request.time
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && gameStateDoc(roomId).data.phase == 'playing'
+          && (
+            (incoming().actionType == 'teen_patti_seen' && gameStateDoc(roomId).data.gameId == 'teen_patti')
+            ||
+            (incoming().actionType != 'teen_patti_seen' && gameStateDoc(roomId).data.stage == 'betting')
+          );
+
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidPlayerAction(incoming(), roomId, memberId)
+          && incoming().roomId == existing().roomId
+          && incoming().uid == existing().uid
+          && incoming().gameId == existing().gameId
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'roundId', 'actionType', 'locked', 'totalBet', 'payload', 'updatedAt'
+          ])
+          // Prevent altering an already locked submission within the same round/step
+          && !(existing().roundId == incoming().roundId && existing().locked == true)
+          && roomExists(roomId)
+          && isRoomMember(roomId)
+          && gameStateDoc(roomId).data.phase == 'playing'
+          && (
+            (incoming().actionType == 'teen_patti_seen' && gameStateDoc(roomId).data.gameId == 'teen_patti')
+            ||
+            (incoming().actionType != 'teen_patti_seen' && gameStateDoc(roomId).data.stage == 'betting')
+          );
+
+        allow delete: if false;
+      }
+
+      // =======================================================================
+      // COLLECTION 9: /rooms/{roomId}/results/{resultId} (Immutable Round History)
       // =======================================================================
       match /results/{resultId} {
         allow get: if isVerifiedUser()
@@ -591,7 +744,7 @@ service cloud.firestore {
       }
 
       // =======================================================================
-      // COLLECTION 8: /rooms/{roomId}/messages/{messageId} (Table Chat)
+      // COLLECTION 10: /rooms/{roomId}/messages/{messageId} (Table Chat)
       // =======================================================================
       match /messages/{messageId} {
         allow get: if isVerifiedUser()

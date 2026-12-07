@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -18,19 +19,48 @@ import {
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { Card, ChatMessage, UserProfile } from '../types';
 import {
-  calculateBlackjackScore,
-  createDeck,
-  evaluate7CardPokerHand,
-  isNaturalBlackjack,
-} from '../utils/cards';
-import {
   sanitizeAvatar,
   sanitizeRoomCode,
   sanitizeRoomName,
   sanitizeUsername,
 } from './cloudSync';
+import {
+  getGameConfig,
+  isValidMultiplayerGameType,
+  MultiplayerGameType,
+} from './multiplayerGames';
+import {
+  advanceDiceArenaStep,
+  advanceHiLoStep,
+  buildInitialRoundTransaction,
+  finalizePokerShowdown,
+  finalizeTeenPattiResolution,
+  performBlackjackAction,
+  performPokerAction,
+  performTeenPattiAction,
+  resolveDiceArenaStep,
+  resolveHiLoStep,
+  resolveHorseRace,
+  resolveRouletteSpin,
+  submitPlayerAction,
+} from './cloudMultiplayerEngines';
 
-export type MultiplayerGameType = 'poker' | 'blackjack';
+export type { MultiplayerGameType };
+export {
+  advanceDiceArenaStep,
+  advanceHiLoStep,
+  finalizePokerShowdown,
+  finalizeTeenPattiResolution,
+  performBlackjackAction,
+  performPokerAction,
+  performTeenPattiAction,
+  resolveDiceArenaStep,
+  resolveHiLoStep,
+  resolveHorseRace,
+  resolveRouletteSpin,
+  submitPlayerAction,
+};
+
 export type CloudRoomStatus = 'waiting' | 'in_game' | 'finished' | 'closed';
 export type GamePhase = 'playing' | 'round_over' | 'aborted';
 export type GameStage =
@@ -40,7 +70,18 @@ export type GameStage =
   | 'flop'
   | 'turn'
   | 'river'
+  | 'betting'
+  | 'spinning'
+  | 'rolling'
+  | 'revealing'
+  | 'racing'
+  | 'sideshow'
   | 'showdown';
+
+export interface CloudRoomSettings {
+  betTimerSec?: number;
+  totalRounds?: number;
+}
 
 export interface CloudRoom {
   id: string;
@@ -54,6 +95,7 @@ export interface CloudRoom {
   isPublic: boolean;
   memberCount: number;
   roundNumber: number;
+  settings?: CloudRoomSettings;
   createdAt: number;
   updatedAt: number;
 }
@@ -76,6 +118,14 @@ export interface CloudGameSeat {
   name: string;
   avatar: string;
   cards: Card[];
+  splitCards?: Card[];
+  splitBet?: number;
+  splitStatus?: 'playing' | 'stood' | 'busted' | 'blackjack';
+  activeHandIndex?: 0 | 1;
+  chipsRemaining?: number;
+  isSeen?: boolean;
+  streak?: number;
+  bestStreak?: number;
   bet: number;
   streetBet: number;
   status: 'playing' | 'stood' | 'busted' | 'blackjack' | 'folded' | 'all_in';
@@ -105,6 +155,27 @@ export interface CloudGameState {
   seats: Record<string, CloudGameSeat>;
   winnerUids: string[];
   lastAction: string;
+  payload?: Record<string, unknown>;
+  updatedAt: number;
+}
+
+export interface CloudPrivateHand {
+  roomId: string;
+  uid: string;
+  roundId: string;
+  cards: Card[];
+  updatedAt: number;
+}
+
+export interface CloudPlayerAction {
+  roomId: string;
+  uid: string;
+  roundId: string;
+  gameId: MultiplayerGameType;
+  actionType: 'roulette_bets' | 'dice_pick' | 'hilo_pick' | 'horse_pick' | 'teen_patti_seen';
+  locked: boolean;
+  totalBet: number;
+  payload: Record<string, unknown>;
   updatedAt: number;
 }
 
@@ -120,7 +191,7 @@ export interface CloudRoundResult {
   createdAt: number;
 }
 
-const ROOM_EXPIRY_MS = 2 * 60 * 60 * 1000; // 2 hours for stale waiting rooms
+const ROOM_EXPIRY_MS = 2 * 60 * 60 * 1000;
 export const HOST_OFFLINE_THRESHOLD_MS = 45_000;
 
 function clampInt(value: number | undefined, min: number, max: number): number {
@@ -137,19 +208,14 @@ function generateRoomCode(): string {
   return code;
 }
 
-function cleanCard(card: Card): Card {
-  return {
-    id: card.id,
-    suit: card.suit,
-    rank: card.rank,
-    value: card.value,
-  };
-}
-
 function parseTimestampMs(val: unknown, fallback = Date.now()): number {
   if (val instanceof Timestamp) return val.toMillis();
   if (typeof val === 'number' && Number.isFinite(val)) return val;
   return fallback;
+}
+
+function parseGameId(raw: unknown): MultiplayerGameType {
+  return isValidMultiplayerGameType(raw) ? raw : 'blackjack';
 }
 
 function parseRoomDoc(id: string, data: Record<string, unknown>): CloudRoom {
@@ -158,18 +224,32 @@ function parseRoomDoc(id: string, data: Record<string, unknown>): CloudRoom {
     rawStatus === 'in_game' || rawStatus === 'finished' || rawStatus === 'closed'
       ? rawStatus
       : 'waiting';
+  const rawSettings = data.settings as Record<string, unknown> | undefined;
+  const settings: CloudRoomSettings | undefined =
+    rawSettings && typeof rawSettings === 'object'
+      ? {
+          ...(typeof rawSettings.betTimerSec === 'number'
+            ? { betTimerSec: clampInt(rawSettings.betTimerSec, 10, 60) }
+            : {}),
+          ...(typeof rawSettings.totalRounds === 'number'
+            ? { totalRounds: clampInt(rawSettings.totalRounds, 1, 15) }
+            : {}),
+        }
+      : undefined;
+
   return {
     id,
     code: String(data.code || ''),
     name: sanitizeRoomName(typeof data.name === 'string' ? data.name : undefined),
-    gameId: data.gameId === 'blackjack' ? 'blackjack' : 'poker',
+    gameId: parseGameId(data.gameId),
     hostId: String(data.hostId || ''),
     minBet: clampInt(typeof data.minBet === 'number' ? data.minBet : 50, 10, 10000),
-    maxPlayers: clampInt(typeof data.maxPlayers === 'number' ? data.maxPlayers : 6, 2, 6),
+    maxPlayers: clampInt(typeof data.maxPlayers === 'number' ? data.maxPlayers : 6, 2, 8),
     status,
     isPublic: Boolean(data.isPublic),
-    memberCount: clampInt(typeof data.memberCount === 'number' ? data.memberCount : 1, 0, 6),
+    memberCount: clampInt(typeof data.memberCount === 'number' ? data.memberCount : 1, 0, 8),
     roundNumber: clampInt(typeof data.roundNumber === 'number' ? data.roundNumber : 0, 0, 10000),
+    ...(settings ? { settings } : {}),
     createdAt: parseTimestampMs(data.createdAt),
     updatedAt: parseTimestampMs(data.updatedAt),
   };
@@ -252,8 +332,10 @@ export async function createCloudRoom(
     minBet: number;
     maxPlayers?: number;
     isPublic?: boolean;
+    settings?: CloudRoomSettings;
   }
 ): Promise<CloudRoom> {
+  const cfg = getGameConfig(options.gameId);
   const code = generateRoomCode();
   const roomId = `room_${code}`;
   const roomRef = doc(db, 'rooms', roomId);
@@ -261,11 +343,32 @@ export async function createCloudRoom(
 
   const safeName = sanitizeRoomName(options.name);
   const safeMinBet = clampInt(options.minBet, 10, 10000);
-  const safeMaxPlayers = clampInt(options.maxPlayers ?? 6, 2, 6);
+  const safeMaxPlayers = clampInt(
+    options.maxPlayers ?? cfg.defaultMaxPlayers,
+    cfg.minPlayers,
+    cfg.maxPlayers
+  );
   const isPublic = options.isPublic !== false;
   const safeUsername = sanitizeUsername(profile.username);
   const safeAvatar = sanitizeAvatar(profile.avatar);
   const safeChips = clampInt(profile.coins, 0, 100000000);
+
+  const cleanSettings: CloudRoomSettings = {};
+  if (cfg.supportsTimer) {
+    cleanSettings.betTimerSec = clampInt(
+      options.settings?.betTimerSec ?? cfg.defaultBetTimerSec,
+      10,
+      60
+    );
+  }
+  if (cfg.supportsMultiRound) {
+    cleanSettings.totalRounds = clampInt(
+      options.settings?.totalRounds ?? cfg.defaultTotalRounds,
+      1,
+      10
+    );
+  }
+  const hasSettings = Object.keys(cleanSettings).length > 0;
 
   const batch = writeBatch(db);
   batch.set(roomRef, {
@@ -280,6 +383,7 @@ export async function createCloudRoom(
     isPublic,
     memberCount: 1,
     roundNumber: 0,
+    ...(hasSettings ? { settings: cleanSettings } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -318,6 +422,7 @@ export async function createCloudRoom(
     isPublic,
     memberCount: 1,
     roundNumber: 0,
+    ...(hasSettings ? { settings: cleanSettings } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -361,7 +466,6 @@ export async function joinCloudRoom(
 
       const memberSnap = await tx.get(memberRef);
 
-      // Reconnecting existing seated player (allowed even during active game)
       if (memberSnap.exists()) {
         tx.update(memberRef, {
           name: safeUsername,
@@ -378,7 +482,6 @@ export async function joinCloudRoom(
         };
       }
 
-      // New joiner validations
       if (room.status !== 'waiting') {
         return {
           success: false as const,
@@ -386,7 +489,9 @@ export async function joinCloudRoom(
         };
       }
 
-      if (Date.now() - room.createdAt > ROOM_EXPIRY_MS && room.memberCount <= 1) {
+      const latestServerActivityMs = Math.max(room.createdAt, room.updatedAt);
+      const ROOM_JOIN_EXPIRY_MS = 24 * 60 * 60 * 1000;
+      if (Date.now() - latestServerActivityMs > ROOM_JOIN_EXPIRY_MS && room.memberCount <= 1) {
         return {
           success: false as const,
           error: 'This waiting room has expired. Create a new room to play.',
@@ -442,6 +547,19 @@ export async function joinCloudRoom(
   }
 }
 
+export async function verifyMemberStillInRoom(
+  roomId: string,
+  uid: string
+): Promise<'member' | 'removed' | 'error'> {
+  const memberRef = doc(db, 'rooms', roomId, 'members', uid);
+  try {
+    const snap = await getDocFromServer(memberRef);
+    return snap.exists() ? 'member' : 'removed';
+  } catch {
+    return 'error';
+  }
+}
+
 export async function reconnectSavedCloudRoom(
   uid: string,
   profile: UserProfile
@@ -454,7 +572,10 @@ export async function reconnectSavedCloudRoom(
   const memberRef = doc(db, 'rooms', savedRoomId, 'members', uid);
 
   try {
-    const [roomSnap, memberSnap] = await Promise.all([getDoc(roomRef), getDoc(memberRef)]);
+    const [roomSnap, memberSnap] = await Promise.all([
+      getDocFromServer(roomRef).catch(() => getDoc(roomRef)),
+      getDocFromServer(memberRef).catch(() => getDoc(memberRef)),
+    ]);
     if (!roomSnap.exists() || !memberSnap.exists()) {
       setSavedActiveRoomId(uid, null);
       return null;
@@ -478,9 +599,12 @@ export async function reconnectSavedCloudRoom(
 export function subscribeToFullCloudRoom(
   roomId: string,
   callbacks: {
+    currentUid?: string;
     onRoom: (room: CloudRoom | null) => void;
-    onMembers: (members: CloudMember[]) => void;
+    onMembers: (members: CloudMember[], meta: { fromCache: boolean }) => void;
     onGameState: (state: CloudGameState | null) => void;
+    onPrivateHand?: (hand: CloudPrivateHand | null) => void;
+    onPlayerActions?: (actions: Record<string, CloudPlayerAction>) => void;
     onResults: (results: CloudRoundResult[]) => void;
     onMessages: (messages: ChatMessage[]) => void;
     onError?: (err: Error) => void;
@@ -490,6 +614,7 @@ export function subscribeToFullCloudRoom(
     doc(db, 'rooms', roomId),
     snap => {
       if (!snap.exists()) {
+        if (snap.metadata.fromCache) return;
         callbacks.onRoom(null);
         return;
       }
@@ -519,7 +644,7 @@ export function subscribeToFullCloudRoom(
     snap => {
       const members = snap.docs.map(d => parseMemberDoc(d.id, d.data() as Record<string, unknown>));
       members.sort((a, b) => (a.isHost === b.isHost ? a.joinedAt - b.joinedAt : a.isHost ? -1 : 1));
-      callbacks.onMembers(members);
+      callbacks.onMembers(members, { fromCache: snap.metadata.fromCache });
     },
     error => {
       try {
@@ -540,7 +665,7 @@ export function subscribeToFullCloudRoom(
       const d = snap.data() as Record<string, unknown>;
       callbacks.onGameState({
         roomId: String(d.roomId || roomId),
-        gameId: d.gameId === 'blackjack' ? 'blackjack' : 'poker',
+        gameId: parseGameId(d.gameId),
         roundId: String(d.roundId || ''),
         roundNumber: clampInt(typeof d.roundNumber === 'number' ? d.roundNumber : 1, 1, 10000),
         phase: (d.phase as GamePhase) || 'playing',
@@ -556,6 +681,10 @@ export function subscribeToFullCloudRoom(
         seats: (d.seats as Record<string, CloudGameSeat>) || {},
         winnerUids: Array.isArray(d.winnerUids) ? (d.winnerUids as string[]) : [],
         lastAction: String(d.lastAction || ''),
+        payload:
+          d.payload && typeof d.payload === 'object'
+            ? (d.payload as Record<string, unknown>)
+            : undefined,
         updatedAt: parseTimestampMs(d.updatedAt),
       });
     },
@@ -567,6 +696,70 @@ export function subscribeToFullCloudRoom(
       }
     }
   );
+
+  // Owner-only private hand subscription (hole cards for Poker / 3 cards for Teen Patti)
+  let unsubPrivateHand: Unsubscribe = () => {};
+  if (callbacks.currentUid && callbacks.onPrivateHand) {
+    const uid = callbacks.currentUid;
+    unsubPrivateHand = onSnapshot(
+      doc(db, 'rooms', roomId, 'privateHands', uid),
+      snap => {
+        if (!snap.exists()) {
+          callbacks.onPrivateHand?.(null);
+          return;
+        }
+        const d = snap.data() as Record<string, unknown>;
+        callbacks.onPrivateHand?.({
+          roomId: String(d.roomId || roomId),
+          uid: String(d.uid || uid),
+          roundId: String(d.roundId || ''),
+          cards: Array.isArray(d.cards) ? (d.cards as Card[]) : [],
+          updatedAt: parseTimestampMs(d.updatedAt),
+        });
+      },
+      () => {
+        // Private hand doc does not exist until first round is dealt
+        callbacks.onPrivateHand?.(null);
+      }
+    );
+  }
+
+  // Simultaneous player submissions (Roulette bets, Dice picks, Hi-Lo picks, Horse picks, Teen Patti Seen)
+  let unsubActions: Unsubscribe = () => {};
+  if (callbacks.onPlayerActions) {
+    const actionsQuery = query(
+      collection(db, 'rooms', roomId, 'actions'),
+      where('roomId', '==', roomId),
+      limit(10)
+    );
+    unsubActions = onSnapshot(
+      actionsQuery,
+      snap => {
+        const map: Record<string, CloudPlayerAction> = {};
+        snap.docs.forEach(docSnap => {
+          const d = docSnap.data() as Record<string, unknown>;
+          map[docSnap.id] = {
+            roomId: String(d.roomId || roomId),
+            uid: String(d.uid || docSnap.id),
+            roundId: String(d.roundId || ''),
+            gameId: parseGameId(d.gameId),
+            actionType: (d.actionType as CloudPlayerAction['actionType']) || 'dice_pick',
+            locked: Boolean(d.locked),
+            totalBet: clampInt(typeof d.totalBet === 'number' ? d.totalBet : 0, 0, 1000000),
+            payload:
+              d.payload && typeof d.payload === 'object'
+                ? (d.payload as Record<string, unknown>)
+                : {},
+            updatedAt: parseTimestampMs(d.updatedAt),
+          };
+        });
+        callbacks.onPlayerActions?.(map);
+      },
+      () => {
+        callbacks.onPlayerActions?.({});
+      }
+    );
+  }
 
   const resultsQuery = query(
     collection(db, 'rooms', roomId, 'results'),
@@ -583,7 +776,7 @@ export function subscribeToFullCloudRoom(
           roomId: String(data.roomId || roomId),
           roundId: String(data.roundId || d.id),
           roundNumber: clampInt(typeof data.roundNumber === 'number' ? data.roundNumber : 1, 1, 10000),
-          gameId: data.gameId === 'blackjack' ? 'blackjack' : 'poker',
+          gameId: parseGameId(data.gameId),
           summary: String(data.summary || ''),
           pot: clampInt(typeof data.pot === 'number' ? data.pot : 0, 0, 10000000),
           winnerNames: Array.isArray(data.winnerNames) ? (data.winnerNames as string[]) : [],
@@ -636,6 +829,8 @@ export function subscribeToFullCloudRoom(
     unsubRoom();
     unsubMembers();
     unsubGameState();
+    unsubPrivateHand();
+    unsubActions();
     unsubResults();
     unsubMessages();
   };
@@ -728,7 +923,6 @@ export async function leaveOrCloseCloudRoom(roomId: string, uid: string): Promis
   const roomRef = doc(db, 'rooms', roomId);
   const myMemberRef = doc(db, 'rooms', roomId, 'members', uid);
 
-  // Pre-fetch member list to pick a deterministic next host if the host is leaving
   let otherMembers: CloudMember[] = [];
   try {
     const snap = await getDocs(
@@ -906,133 +1100,6 @@ export async function abortCurrentRound(
   }
 }
 
-// ============================================================================
-// REAL-TIME TURN-BASED GAME ENGINE (Blackjack 21 & Texas Hold'em)
-// ============================================================================
-
-function settleBlackjackState(
-  roomId: string,
-  roundId: string,
-  roundNumber: number,
-  minBet: number,
-  deck: Card[],
-  dealerCards: Card[],
-  turnOrder: string[],
-  seats: Record<string, CloudGameSeat>,
-  lastActionPrefix: string
-): {
-  nextState: Record<string, unknown>;
-  resultDoc: Record<string, unknown>;
-} {
-  const workingDeck = [...deck];
-  const finalDealerCards = [...dealerCards];
-
-  // Dealer only needs to draw if at least one player didn't bust
-  const hasLivePlayer = turnOrder.some(uid => {
-    const s = seats[uid];
-    return s && s.status !== 'busted';
-  });
-
-  if (hasLivePlayer) {
-    while (calculateBlackjackScore(finalDealerCards).score < 17 && workingDeck.length > 0 && finalDealerCards.length < 12) {
-      const drawn = workingDeck.pop();
-      if (drawn) finalDealerCards.push(cleanCard(drawn));
-    }
-  }
-
-  const dealerEval = calculateBlackjackScore(finalDealerCards);
-  const dealerNatural = isNaturalBlackjack(finalDealerCards);
-
-  const settledSeats: Record<string, CloudGameSeat> = {};
-  const winnerUids: string[] = [];
-  const winnerNames: string[] = [];
-  let totalTableStakes = 0;
-
-  for (const uid of turnOrder) {
-    const seat = { ...seats[uid] };
-    totalTableStakes += seat.bet;
-    const playerEval = calculateBlackjackScore(seat.cards);
-    const playerNatural = isNaturalBlackjack(seat.cards);
-    seat.score = playerEval.score;
-
-    if (playerEval.isBust) {
-      seat.outcome = 'lose';
-      seat.payout = 0;
-      seat.netDelta = -seat.bet;
-      seat.handRank = `Bust (${playerEval.score})`;
-    } else if (playerNatural && !dealerNatural) {
-      seat.outcome = 'blackjack';
-      seat.payout = Math.floor(seat.bet * 2.5);
-      seat.netDelta = seat.payout - seat.bet;
-      seat.handRank = 'Natural Blackjack (21)';
-      winnerUids.push(uid);
-      winnerNames.push(seat.name);
-    } else if (dealerNatural && !playerNatural) {
-      seat.outcome = 'lose';
-      seat.payout = 0;
-      seat.netDelta = -seat.bet;
-      seat.handRank = `${playerEval.score} vs Dealer BJ`;
-    } else if (dealerEval.isBust || playerEval.score > dealerEval.score) {
-      seat.outcome = 'win';
-      seat.payout = seat.bet * 2;
-      seat.netDelta = seat.bet;
-      seat.handRank = `Beat Dealer (${playerEval.score} vs ${dealerEval.score})`;
-      winnerUids.push(uid);
-      winnerNames.push(seat.name);
-    } else if (playerEval.score === dealerEval.score) {
-      seat.outcome = 'push';
-      seat.payout = seat.bet;
-      seat.netDelta = 0;
-      seat.handRank = `Push (${playerEval.score})`;
-    } else {
-      seat.outcome = 'lose';
-      seat.payout = 0;
-      seat.netDelta = -seat.bet;
-      seat.handRank = `${playerEval.score} vs Dealer ${dealerEval.score}`;
-    }
-
-    settledSeats[uid] = seat;
-  }
-
-  const summary =
-    winnerNames.length > 0
-      ? `Dealer ${dealerEval.isBust ? 'Busted' : dealerEval.score} — Winners: ${winnerNames.join(', ')}`
-      : `Dealer won with ${dealerEval.score} (No player beat the house)`;
-
-  return {
-    nextState: {
-      roomId,
-      gameId: 'blackjack',
-      roundId,
-      roundNumber,
-      phase: 'round_over',
-      stage: 'showdown',
-      minBet,
-      pot: totalTableStakes,
-      currentBet: 0,
-      currentTurnUid: '',
-      turnOrder,
-      deck: workingDeck,
-      dealerCards: finalDealerCards,
-      communityCards: [],
-      seats: settledSeats,
-      winnerUids,
-      lastAction: `${lastActionPrefix} ${summary}`.slice(0, 160),
-      updatedAt: serverTimestamp(),
-    },
-    resultDoc: {
-      roomId,
-      roundId,
-      roundNumber,
-      gameId: 'blackjack',
-      summary: summary.slice(0, 200),
-      pot: totalTableStakes,
-      winnerNames: winnerNames.slice(0, 6),
-      createdAt: serverTimestamp(),
-    },
-  };
-}
-
 export async function startMultiplayerRound(
   roomId: string,
   hostUid: string
@@ -1078,135 +1145,42 @@ export async function startMultiplayerRound(
         return { success: false, error: 'A round is already in progress.' };
       }
 
+      const prevPayload = stateSnap.exists()
+        ? ((stateSnap.data() as Record<string, unknown>).payload as Record<string, unknown> | undefined)
+        : undefined;
+
       const nextRoundNumber = room.roundNumber + 1;
       const roundId = `rnd_${nextRoundNumber}_${Date.now().toString(36)}`;
-      const turnOrder = members.slice(0, 6).map(m => m.uid);
-      const deck = createDeck(room.gameId === 'blackjack' ? 2 : 1).map(cleanCard);
 
-      if (room.gameId === 'blackjack') {
-        const dealerCards: Card[] = [deck.pop()!, deck.pop()!];
-        const seats: Record<string, CloudGameSeat> = {};
-        let totalPot = 0;
+      const built = buildInitialRoundTransaction(
+        room,
+        members,
+        nextRoundNumber,
+        roundId,
+        prevPayload
+      );
 
-        for (const m of members.slice(0, 6)) {
-          const cards = [deck.pop()!, deck.pop()!];
-          const ev = calculateBlackjackScore(cards);
-          const nat = isNaturalBlackjack(cards);
-          totalPot += room.minBet;
-          seats[m.uid] = {
-            uid: m.uid,
-            name: m.name,
-            avatar: m.avatar,
-            cards,
-            bet: room.minBet,
-            streetBet: room.minBet,
-            status: nat ? 'blackjack' : 'playing',
-            hasActed: nat,
-            score: ev.score,
-            handRank: nat ? 'Natural 21!' : `${ev.score}`,
-            outcome: 'pending',
-            payout: 0,
-            netDelta: 0,
-          };
-        }
-
-        const firstTurnUid = turnOrder.find(id => seats[id].status === 'playing') || '';
-        tx.update(roomRef, {
-          status: 'in_game',
-          roundNumber: nextRoundNumber,
-          updatedAt: serverTimestamp(),
-        });
-
-        if (!firstTurnUid) {
-          const settled = settleBlackjackState(
-            roomId,
-            roundId,
-            nextRoundNumber,
-            room.minBet,
-            deck,
-            dealerCards,
-            turnOrder,
-            seats,
-            'Instant Blackjack!'
-          );
-          tx.set(gameStateRef, settled.nextState);
-          tx.set(doc(db, 'rooms', roomId, 'results', roundId), settled.resultDoc);
-        } else {
-          tx.set(gameStateRef, {
-            roomId,
-            gameId: 'blackjack',
-            roundId,
-            roundNumber: nextRoundNumber,
-            phase: 'playing',
-            stage: 'player_turns',
-            minBet: room.minBet,
-            pot: totalPot,
-            currentBet: 0,
-            currentTurnUid: firstTurnUid,
-            turnOrder,
-            deck,
-            dealerCards,
-            communityCards: [],
-            seats,
-            winnerUids: [],
-            lastAction: `Round #${nextRoundNumber} dealt! ${seats[firstTurnUid].name}'s turn.`,
-            updatedAt: serverTimestamp(),
-          });
-        }
-
-        return { success: true };
-      }
-
-      // Texas Hold'em Poker setup
-      const seats: Record<string, CloudGameSeat> = {};
-      let pot = 0;
-      for (const m of members.slice(0, 6)) {
-        const cards = [deck.pop()!, deck.pop()!];
-        pot += room.minBet;
-        seats[m.uid] = {
-          uid: m.uid,
-          name: m.name,
-          avatar: m.avatar,
-          cards,
-          bet: room.minBet,
-          streetBet: 0,
-          status: 'playing',
-          hasActed: false,
-          score: 0,
-          handRank: '',
-          outcome: 'pending',
-          payout: 0,
-          netDelta: 0,
-        };
-      }
-
-      const firstTurnUid = turnOrder[0];
       tx.update(roomRef, {
         status: 'in_game',
         roundNumber: nextRoundNumber,
         updatedAt: serverTimestamp(),
       });
 
-      tx.set(gameStateRef, {
-        roomId,
-        gameId: 'poker',
-        roundId,
-        roundNumber: nextRoundNumber,
-        phase: 'playing',
-        stage: 'preflop',
-        minBet: room.minBet,
-        pot,
-        currentBet: 0,
-        currentTurnUid: firstTurnUid,
-        turnOrder,
-        deck,
-        dealerCards: [],
-        communityCards: [],
-        seats,
-        winnerUids: [],
-        lastAction: `Hand #${nextRoundNumber} dealt (${room.minBet} ante). ${seats[firstTurnUid].name} to act.`,
-        updatedAt: serverTimestamp(),
-      });
+      tx.set(gameStateRef, built.gameStateDoc);
+
+      for (const ph of built.privateHands) {
+        tx.set(doc(db, 'rooms', roomId, 'privateHands', ph.uid), {
+          roomId,
+          uid: ph.uid,
+          roundId,
+          cards: ph.cards,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      if (built.instantResultDoc) {
+        tx.set(doc(db, 'rooms', roomId, 'results', roundId), built.instantResultDoc);
+      }
 
       return { success: true };
     });
@@ -1215,401 +1189,6 @@ export async function startMultiplayerRound(
       handleFirestoreError(error, OperationType.WRITE, `rooms/${roomId}/gameState/current`);
     } catch {
       return { success: false, error: 'Could not start multiplayer round. Please try again.' };
-    }
-  }
-}
-
-export async function performBlackjackAction(
-  roomId: string,
-  uid: string,
-  action: 'hit' | 'stand' | 'double'
-): Promise<{ success: boolean; error?: string }> {
-  const gameStateRef = doc(db, 'rooms', roomId, 'gameState', 'current');
-
-  try {
-    return await runTransaction(db, async tx => {
-      const snap = await tx.get(gameStateRef);
-      if (!snap.exists()) return { success: false, error: 'No active game round.' };
-      const state = snap.data() as Omit<CloudGameState, 'updatedAt'>;
-
-      if (state.phase !== 'playing' || state.gameId !== 'blackjack') {
-        return { success: false, error: 'Round is not accepting Blackjack moves.' };
-      }
-      if (state.currentTurnUid !== uid) {
-        return { success: false, error: 'It is not your turn.' };
-      }
-
-      const seats: Record<string, CloudGameSeat> = {};
-      for (const k of Object.keys(state.seats)) {
-        seats[k] = { ...state.seats[k], cards: [...state.seats[k].cards] };
-      }
-      const seat = seats[uid];
-      if (!seat || seat.status !== 'playing') {
-        return { success: false, error: 'Your hand is already complete.' };
-      }
-
-      const deck = [...state.deck];
-      let pot = state.pot;
-      let actionDesc = '';
-
-      if (action === 'hit') {
-        const drawn = deck.pop();
-        if (drawn) seat.cards.push(cleanCard(drawn));
-        const ev = calculateBlackjackScore(seat.cards);
-        seat.score = ev.score;
-        seat.hasActed = true;
-        if (ev.isBust) {
-          seat.status = 'busted';
-          seat.handRank = `Bust (${ev.score})`;
-          actionDesc = `${seat.name} hit and busted (${ev.score}).`;
-        } else if (ev.score === 21) {
-          seat.status = 'stood';
-          seat.handRank = '21!';
-          actionDesc = `${seat.name} hit to 21!`;
-        } else {
-          seat.handRank = `${ev.score}`;
-          actionDesc = `${seat.name} hit (${ev.score}).`;
-        }
-      } else if (action === 'double') {
-        if (seat.cards.length !== 2) {
-          return { success: false, error: 'Double down is only allowed on your first two cards.' };
-        }
-        pot += seat.bet;
-        seat.bet *= 2;
-        seat.streetBet = seat.bet;
-        const drawn = deck.pop();
-        if (drawn) seat.cards.push(cleanCard(drawn));
-        const ev = calculateBlackjackScore(seat.cards);
-        seat.score = ev.score;
-        seat.hasActed = true;
-        seat.status = ev.isBust ? 'busted' : 'stood';
-        seat.handRank = ev.isBust ? `Bust (${ev.score})` : `Doubled (${ev.score})`;
-        actionDesc = `${seat.name} doubled down (${ev.score}).`;
-      } else {
-        seat.status = 'stood';
-        seat.hasActed = true;
-        const ev = calculateBlackjackScore(seat.cards);
-        seat.score = ev.score;
-        seat.handRank = `Stood (${ev.score})`;
-        actionDesc = `${seat.name} stood on ${ev.score}.`;
-      }
-
-      // If player hit and is still playing (< 21), it remains their turn
-      if (seat.status === 'playing') {
-        tx.set(gameStateRef, {
-          ...state,
-          pot,
-          deck,
-          seats,
-          lastAction: actionDesc.slice(0, 160),
-          updatedAt: serverTimestamp(),
-        });
-        return { success: true };
-      }
-
-      // Advance to next active player
-      const currentIdx = state.turnOrder.indexOf(uid);
-      let nextTurnUid = '';
-      for (let i = currentIdx + 1; i < state.turnOrder.length; i++) {
-        const candidateUid = state.turnOrder[i];
-        if (seats[candidateUid]?.status === 'playing') {
-          nextTurnUid = candidateUid;
-          break;
-        }
-      }
-
-      if (nextTurnUid) {
-        tx.set(gameStateRef, {
-          ...state,
-          pot,
-          deck,
-          seats,
-          currentTurnUid: nextTurnUid,
-          lastAction: `${actionDesc} ${seats[nextTurnUid].name}'s turn.`.slice(0, 160),
-          updatedAt: serverTimestamp(),
-        });
-        return { success: true };
-      }
-
-      // All players done -> Dealer draws & settles round!
-      const settled = settleBlackjackState(
-        roomId,
-        state.roundId,
-        state.roundNumber,
-        state.minBet,
-        deck,
-        state.dealerCards,
-        state.turnOrder,
-        seats,
-        actionDesc
-      );
-      tx.set(gameStateRef, settled.nextState);
-      tx.set(doc(db, 'rooms', roomId, 'results', state.roundId), settled.resultDoc);
-      return { success: true };
-    });
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.UPDATE, `rooms/${roomId}/gameState/current`);
-    } catch {
-      return { success: false, error: 'Action rejected — verify it is your turn and try again.' };
-    }
-  }
-}
-
-export async function performPokerAction(
-  roomId: string,
-  uid: string,
-  action: 'fold' | 'check_call' | 'raise'
-): Promise<{ success: boolean; error?: string }> {
-  const gameStateRef = doc(db, 'rooms', roomId, 'gameState', 'current');
-
-  try {
-    return await runTransaction(db, async tx => {
-      const snap = await tx.get(gameStateRef);
-      if (!snap.exists()) return { success: false, error: 'No active poker hand.' };
-      const state = snap.data() as Omit<CloudGameState, 'updatedAt'>;
-
-      if (state.phase !== 'playing' || state.gameId !== 'poker') {
-        return { success: false, error: 'Hand is not accepting Poker moves.' };
-      }
-      if (state.currentTurnUid !== uid) {
-        return { success: false, error: 'It is not your turn.' };
-      }
-
-      const seats: Record<string, CloudGameSeat> = {};
-      for (const k of Object.keys(state.seats)) {
-        seats[k] = { ...state.seats[k], cards: [...state.seats[k].cards] };
-      }
-
-      const seat = seats[uid];
-      if (!seat || seat.status === 'folded') {
-        return { success: false, error: 'You are not active in this hand.' };
-      }
-
-      let pot = state.pot;
-      let currentBet = state.currentBet;
-      const deck = [...state.deck];
-      const communityCards = [...state.communityCards];
-      let stage: GameStage = state.stage;
-      let actionDesc = '';
-
-      if (action === 'fold') {
-        seat.status = 'folded';
-        seat.hasActed = true;
-        seat.handRank = 'Folded';
-        actionDesc = `${seat.name} folded.`;
-      } else if (action === 'check_call') {
-        const toCall = Math.max(0, currentBet - seat.streetBet);
-        seat.streetBet += toCall;
-        seat.bet += toCall;
-        pot += toCall;
-        seat.hasActed = true;
-        actionDesc = toCall > 0 ? `${seat.name} called ${toCall}.` : `${seat.name} checked.`;
-      } else {
-        const raiseIncrement = state.minBet;
-        const nextBetTarget = currentBet + raiseIncrement;
-        const delta = Math.max(0, nextBetTarget - seat.streetBet);
-        currentBet = nextBetTarget;
-        seat.streetBet = nextBetTarget;
-        seat.bet += delta;
-        pot += delta;
-        seat.hasActed = true;
-        // Everyone else still active must respond to the raise
-        for (const otherUid of state.turnOrder) {
-          if (otherUid !== uid && seats[otherUid]?.status === 'playing') {
-            seats[otherUid].hasActed = false;
-          }
-        }
-        actionDesc = `${seat.name} raised to ${currentBet}.`;
-      }
-
-      const activeUids = state.turnOrder.filter(id => seats[id]?.status === 'playing');
-
-      // Case 1: Everyone else folded -> sole survivor takes pot!
-      if (activeUids.length === 1) {
-        const winnerUid = activeUids[0];
-        const winnerSeat = seats[winnerUid];
-        for (const id of state.turnOrder) {
-          const s = seats[id];
-          if (id === winnerUid) {
-            s.outcome = 'win';
-            s.payout = pot;
-            s.netDelta = pot - s.bet;
-            s.handRank = 'Won by Fold';
-          } else {
-            s.outcome = 'lose';
-            s.payout = 0;
-            s.netDelta = -s.bet;
-          }
-        }
-        const summary = `${winnerSeat.name} won ${pot.toLocaleString()} chips (opponents folded).`;
-        tx.set(gameStateRef, {
-          ...state,
-          phase: 'round_over',
-          stage: 'showdown',
-          pot,
-          currentBet,
-          currentTurnUid: '',
-          deck,
-          communityCards,
-          seats,
-          winnerUids: [winnerUid],
-          lastAction: `${actionDesc} ${summary}`.slice(0, 160),
-          updatedAt: serverTimestamp(),
-        });
-        tx.set(doc(db, 'rooms', roomId, 'results', state.roundId), {
-          roomId,
-          roundId: state.roundId,
-          roundNumber: state.roundNumber,
-          gameId: 'poker',
-          summary: summary.slice(0, 200),
-          pot,
-          winnerNames: [winnerSeat.name],
-          createdAt: serverTimestamp(),
-        });
-        return { success: true };
-      }
-
-      // Check if current betting street is complete
-      const streetComplete = activeUids.every(
-        id => seats[id].hasActed && seats[id].streetBet === currentBet
-      );
-
-      if (streetComplete) {
-        // Advance street or go to Showdown
-        if (stage === 'preflop') {
-          stage = 'flop';
-          for (let i = 0; i < 3; i++) {
-            const c = deck.pop();
-            if (c) communityCards.push(cleanCard(c));
-          }
-        } else if (stage === 'flop') {
-          stage = 'turn';
-          const c = deck.pop();
-          if (c) communityCards.push(cleanCard(c));
-        } else if (stage === 'turn') {
-          stage = 'river';
-          const c = deck.pop();
-          if (c) communityCards.push(cleanCard(c));
-        } else {
-          // Final Showdown using real 7-card Texas Hold'em evaluator
-          let bestScore = -1;
-          let winnerUids: string[] = [];
-
-          for (const id of activeUids) {
-            const ev = evaluate7CardPokerHand([...seats[id].cards, ...communityCards]);
-            seats[id].score = ev.score;
-            seats[id].handRank = ev.name;
-            if (ev.score > bestScore) {
-              bestScore = ev.score;
-              winnerUids = [id];
-            } else if (ev.score === bestScore) {
-              winnerUids.push(id);
-            }
-          }
-
-          const share = Math.floor(pot / Math.max(1, winnerUids.length));
-          const winnerNames: string[] = [];
-
-          for (const id of state.turnOrder) {
-            const s = seats[id];
-            if (winnerUids.includes(id)) {
-              s.outcome = winnerUids.length > 1 ? 'push' : 'win';
-              s.payout = share;
-              s.netDelta = share - s.bet;
-              winnerNames.push(s.name);
-            } else {
-              s.outcome = 'lose';
-              s.payout = 0;
-              s.netDelta = -s.bet;
-            }
-          }
-
-          const winningHandName = seats[winnerUids[0]]?.handRank || 'Best Hand';
-          const summary =
-            winnerNames.length > 1
-              ? `Split Pot (${pot.toLocaleString()}): ${winnerNames.join(' & ')} (${winningHandName})`
-              : `${winnerNames[0]} won ${pot.toLocaleString()} chips with ${winningHandName}!`;
-
-          tx.set(gameStateRef, {
-            ...state,
-            phase: 'round_over',
-            stage: 'showdown',
-            pot,
-            currentBet: 0,
-            currentTurnUid: '',
-            deck,
-            communityCards,
-            seats,
-            winnerUids,
-            lastAction: summary.slice(0, 160),
-            updatedAt: serverTimestamp(),
-          });
-          tx.set(doc(db, 'rooms', roomId, 'results', state.roundId), {
-            roomId,
-            roundId: state.roundId,
-            roundNumber: state.roundNumber,
-            gameId: 'poker',
-            summary: summary.slice(0, 200),
-            pot,
-            winnerNames: winnerNames.slice(0, 6),
-            createdAt: serverTimestamp(),
-          });
-          return { success: true };
-        }
-
-        // Reset betting for new street
-        currentBet = 0;
-        for (const id of activeUids) {
-          seats[id].streetBet = 0;
-          seats[id].hasActed = false;
-        }
-        const firstNext = activeUids[0];
-        tx.set(gameStateRef, {
-          ...state,
-          stage,
-          pot,
-          currentBet,
-          currentTurnUid: firstNext,
-          deck,
-          communityCards,
-          seats,
-          lastAction: `${actionDesc} Dealing ${stage.toUpperCase()}. ${seats[firstNext].name} to act.`.slice(0, 160),
-          updatedAt: serverTimestamp(),
-        });
-        return { success: true };
-      }
-
-      // Find next active player clockwise in turnOrder
-      const startIdx = state.turnOrder.indexOf(uid);
-      let nextTurnUid = activeUids[0];
-      for (let step = 1; step <= state.turnOrder.length; step++) {
-        const candidate = state.turnOrder[(startIdx + step) % state.turnOrder.length];
-        if (seats[candidate]?.status === 'playing') {
-          nextTurnUid = candidate;
-          break;
-        }
-      }
-
-      tx.set(gameStateRef, {
-        ...state,
-        stage,
-        pot,
-        currentBet,
-        currentTurnUid: nextTurnUid,
-        deck,
-        communityCards,
-        seats,
-        lastAction: `${actionDesc} ${seats[nextTurnUid].name}'s turn.`.slice(0, 160),
-        updatedAt: serverTimestamp(),
-      });
-      return { success: true };
-    });
-  } catch (error) {
-    try {
-      handleFirestoreError(error, OperationType.UPDATE, `rooms/${roomId}/gameState/current`);
-    } catch {
-      return { success: false, error: 'Move rejected — verify it is your turn and try again.' };
     }
   }
 }

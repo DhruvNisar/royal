@@ -194,7 +194,7 @@
     },
     "MultiplayerRoomDoc": {
       "title": "Multiplayer Room",
-      "description": "Live cloud multiplayer casino room metadata.",
+      "description": "Live cloud multiplayer casino room metadata supporting all 7 multiplayer games.",
       "type": "object",
       "properties": {
         "roomId": {
@@ -219,7 +219,7 @@
         },
         "gameId": {
           "type": "string",
-          "enum": ["poker", "blackjack"],
+          "enum": ["blackjack", "poker", "teen_patti", "roulette", "dice", "hilo", "horse_racing"],
           "description": "Multiplayer table game type."
         },
         "hostId": {
@@ -235,7 +235,7 @@
         },
         "maxPlayers": {
           "type": "integer",
-          "description": "Maximum seats at the table (2 to 6)."
+          "description": "Maximum seats at the table (2 to 8)."
         },
         "status": {
           "type": "string",
@@ -248,11 +248,15 @@
         },
         "memberCount": {
           "type": "integer",
-          "description": "Atomic count of currently seated players (0 to 6)."
+          "description": "Atomic count of currently seated players (0 to 8)."
         },
         "roundNumber": {
           "type": "integer",
           "description": "Current round counter (0 to 10000)."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Optional game-specific room settings (betTimerSec, totalRounds)."
         },
         "createdAt": {
           "type": "string",
@@ -359,7 +363,7 @@
     },
     "RoomGameStateDoc": {
       "title": "Multiplayer Room Game State",
-      "description": "Private member-only synchronized turn-based game state for Blackjack 21 or Texas Hold'em.",
+      "description": "Private member-only synchronized game state for all 7 multiplayer games.",
       "type": "object",
       "properties": {
         "roomId": {
@@ -371,7 +375,7 @@
         },
         "gameId": {
           "type": "string",
-          "enum": ["poker", "blackjack"],
+          "enum": ["blackjack", "poker", "teen_patti", "roulette", "dice", "hilo", "horse_racing"],
           "description": "Active multiplayer game type."
         },
         "roundId": {
@@ -392,7 +396,21 @@
         },
         "stage": {
           "type": "string",
-          "enum": ["player_turns", "dealer_turn", "preflop", "flop", "turn", "river", "showdown"],
+          "enum": [
+            "player_turns",
+            "dealer_turn",
+            "preflop",
+            "flop",
+            "turn",
+            "river",
+            "betting",
+            "spinning",
+            "rolling",
+            "revealing",
+            "racing",
+            "sideshow",
+            "showdown"
+          ],
           "description": "Game-specific sub-stage."
         },
         "minBet": {
@@ -405,17 +423,17 @@
         },
         "currentBet": {
           "type": "integer",
-          "description": "Current bet to call in Poker."
+          "description": "Current bet to call or stake level."
         },
         "currentTurnUid": {
           "type": "string",
           "minLength": 0,
           "maxLength": 128,
-          "description": "UID of the player authorized to act next (empty string when round_over)."
+          "description": "UID of the player authorized to act next (empty string when simultaneous or round_over)."
         },
         "turnOrder": {
           "type": "array",
-          "description": "Bounded ordered list of seated UIDs (max 6)."
+          "description": "Bounded ordered list of seated UIDs (max 8)."
         },
         "deck": {
           "type": "array",
@@ -427,21 +445,25 @@
         },
         "communityCards": {
           "type": "array",
-          "description": "Community cards for Texas Hold'em (max 5)."
+          "description": "Community cards for Texas Hold'em or revealed cards for Hi-Lo (max 12)."
         },
         "seats": {
           "type": "object",
-          "description": "Map keyed by player UID containing cards, bets, status, score, and round outcome."
+          "description": "Map keyed by player UID containing public cards/status, bets, score, and round outcome."
         },
         "winnerUids": {
           "type": "array",
-          "description": "List of winning player UIDs at round settlement (max 6)."
+          "description": "List of winning player UIDs at round settlement (max 8)."
         },
         "lastAction": {
           "type": "string",
           "minLength": 1,
           "maxLength": 160,
           "description": "Summary of the latest synchronized action."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Optional game-specific synchronized state (blinds, sidePots, roulette wheel, dice, hi-lo, race keyframes, teen patti sideshow)."
         },
         "updatedAt": {
           "type": "string",
@@ -470,6 +492,100 @@
         "updatedAt"
       ]
     },
+    "RoomPrivateHandDoc": {
+      "title": "Player Private Cards",
+      "description": "Owner-isolated private cards (Texas Hold'em hole cards or Teen Patti 3-card hand) hidden from other players.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Card owner UID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Round identifier this private hand belongs to."
+        },
+        "cards": {
+          "type": "array",
+          "description": "Private cards dealt to this player (max 4)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when dealt."
+        }
+      },
+      "required": ["roomId", "uid", "roundId", "cards", "updatedAt"]
+    },
+    "RoomPlayerActionDoc": {
+      "title": "Player Round Action / Bet Submission",
+      "description": "Per-player locked bet, prediction, horse pick, or seen-card flag during simultaneous rounds.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Submitting player UID."
+        },
+        "roundId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Round or step identifier."
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["blackjack", "poker", "teen_patti", "roulette", "dice", "hilo", "horse_racing"],
+          "description": "Game identifier."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["roulette_bets", "dice_pick", "hilo_pick", "horse_pick", "teen_patti_seen"],
+          "description": "Kind of simultaneous player submission."
+        },
+        "locked": {
+          "type": "boolean",
+          "description": "Once true for a roundId, rules prevent altering the prediction/wager."
+        },
+        "totalBet": {
+          "type": "integer",
+          "description": "Total virtual coins staked by this submission (0 to 1000000)."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Structured bet list, dice prediction, hi-lo choice, or horse selection."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the submission."
+        }
+      },
+      "required": ["roomId", "uid", "roundId", "gameId", "actionType", "locked", "totalBet", "payload", "updatedAt"]
+    },
     "RoomResultDoc": {
       "title": "Multiplayer Room Round Result",
       "description": "Immutable completed round summary for multiplayer room history.",
@@ -495,7 +611,7 @@
         },
         "gameId": {
           "type": "string",
-          "enum": ["poker", "blackjack"],
+          "enum": ["blackjack", "poker", "teen_patti", "roulette", "dice", "hilo", "horse_racing"],
           "description": "Played game type."
         },
         "summary": {
@@ -510,7 +626,7 @@
         },
         "winnerNames": {
           "type": "array",
-          "description": "List of winner names (max 6)."
+          "description": "List of winner names (max 8)."
         },
         "createdAt": {
           "type": "string",
@@ -590,7 +706,7 @@
     },
     "/rooms/{roomId}": {
       "schema": { "$ref": "#/entities/MultiplayerRoomDoc" },
-      "description": "Cloud multiplayer rooms for Texas Hold'em and Blackjack 21."
+      "description": "Cloud multiplayer rooms for all 7 supported casino games."
     },
     "/rooms/{roomId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/RoomMemberDoc" },
@@ -598,7 +714,15 @@
     },
     "/rooms/{roomId}/gameState/{stateId}": {
       "schema": { "$ref": "#/entities/RoomGameStateDoc" },
-      "description": "Private member-only synchronized turn-based game state."
+      "description": "Private member-only synchronized game state."
+    },
+    "/rooms/{roomId}/privateHands/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomPrivateHandDoc" },
+      "description": "Per-player isolated private hole/Teen Patti cards."
+    },
+    "/rooms/{roomId}/actions/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomPlayerActionDoc" },
+      "description": "Per-player simultaneous bets, predictions, horse picks, and seen-card signals."
     },
     "/rooms/{roomId}/results/{resultId}": {
       "schema": { "$ref": "#/entities/RoomResultDoc" },
