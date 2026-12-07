@@ -2,20 +2,29 @@ import React, { useState, useEffect } from 'react';
 import { UserProfile, MultiplayerRoom, MultiplayerPlayer, ChatMessage } from '../types';
 import { multiplayerService, MultiplayerAction } from '../services/multiplayer';
 import { soundManager } from '../services/sound';
+import { useFirebase } from '../contexts/FirebaseContext';
+import {
+  createCloudRoom,
+  joinCloudRoomByCode,
+  leaveCloudRoom,
+  sendCloudRoomMessage,
+  startCloudRoomGame,
+  subscribePublicCloudRooms,
+  subscribeToCloudRoom,
+  toggleCloudMemberReady,
+} from '../services/cloudSync';
 import {
   Users,
   Plus,
   LogIn,
   Crown,
-  CheckCircle2,
   Send,
   Copy,
   Check,
   Server,
   ArrowLeft,
   MessageSquare,
-  Play,
-  RotateCcw,
+  Cloud,
 } from 'lucide-react';
 
 interface MultiplayerPageProps {
@@ -29,6 +38,10 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
   onOpenFirebaseGuide,
   onBackToLobby,
 }) => {
+  const { user, authReady, authLoading, signInWithGoogle } = useFirebase();
+  const isCloudMode = Boolean(authReady && user && user.emailVerified);
+  const currentPlayerId = isCloudMode && user ? user.uid : profile.id;
+
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoom | null>(null);
   const [roomsList, setRoomsList] = useState<MultiplayerRoom[]>([]);
   const [roomCodeInput, setRoomCodeInput] = useState<string>('');
@@ -39,13 +52,27 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
   const [chatInput, setChatInput] = useState<string>('');
   const [isCopied, setIsCopied] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isBusy, setIsBusy] = useState<boolean>(false);
 
-  // Subscribe to real-time multiplayer network actions
+  // Reset active room if switching between guest and signed-in cloud mode
   useEffect(() => {
-    setRoomsList(multiplayerService.getRooms());
+    setActiveRoom(null);
+    setChatMessages([]);
+    setErrorMessage(null);
+  }, [isCloudMode]);
 
+  // Subscribe to public rooms list (Firestore in Cloud mode, BroadcastChannel in Guest mode)
+  useEffect(() => {
+    if (isCloudMode) {
+      const unsub = subscribePublicCloudRooms(
+        rooms => setRoomsList(rooms),
+        () => setErrorMessage('Unable to sync live cloud rooms right now.')
+      );
+      return () => unsub();
+    }
+
+    setRoomsList(multiplayerService.getRooms());
     const unsubscribe = multiplayerService.subscribe((action: MultiplayerAction) => {
-      // Refresh room list
       setRoomsList(multiplayerService.getRooms());
 
       if (activeRoom && action.roomId === activeRoom.id) {
@@ -72,11 +99,70 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
     return () => {
       unsubscribe();
     };
-  }, [activeRoom]);
+  }, [isCloudMode, activeRoom]);
 
-  const handleCreateRoom = (e: React.FormEvent) => {
+  // Subscribe to active Firestore room metadata, members, and messages when in Cloud Mode
+  const activeRoomId = activeRoom?.id ?? null;
+  useEffect(() => {
+    if (!isCloudMode || !activeRoomId) return;
+
+    const unsub = subscribeToCloudRoom(activeRoomId, {
+      onRoom: roomMeta => {
+        if (!roomMeta) {
+          setActiveRoom(null);
+          setChatMessages([]);
+          setErrorMessage('The host closed this multiplayer room.');
+          return;
+        }
+        setActiveRoom(prev => {
+          if (prev && prev.status === 'waiting' && roomMeta.status === 'in_game') {
+            soundManager.playCardDeal();
+          }
+          return {
+            ...roomMeta,
+            players: prev?.players ?? [],
+          };
+        });
+      },
+      onMembers: members => {
+        setActiveRoom(prev => (prev ? { ...prev, players: members } : prev));
+      },
+      onMessages: messages => {
+        setChatMessages(messages);
+      },
+      onError: () => {
+        setErrorMessage('Realtime cloud sync interrupted for this room.');
+      },
+    });
+
+    return () => unsub();
+  }, [isCloudMode, activeRoomId]);
+
+  const handleCreateRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     soundManager.playButtonClick();
+    setErrorMessage(null);
+
+    if (isCloudMode && user) {
+      setIsBusy(true);
+      try {
+        const room = await createCloudRoom(
+          user.uid,
+          profile,
+          newRoomName,
+          newRoomGame,
+          newRoomMinBet,
+          true
+        );
+        setActiveRoom(room);
+        setChatMessages([]);
+      } catch {
+        setErrorMessage('Could not create cloud room. Please try again.');
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
 
     const hostPlayer: MultiplayerPlayer = {
       id: profile.id,
@@ -110,12 +196,28 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
     ]);
   };
 
-  const handleJoinByCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!roomCodeInput.trim()) return;
-
+  const joinRoomWithCode = async (code: string) => {
+    if (!code.trim()) return;
     soundManager.playButtonClick();
     setErrorMessage(null);
+
+    if (isCloudMode && user) {
+      setIsBusy(true);
+      try {
+        const res = await joinCloudRoomByCode(user.uid, profile, code);
+        if (res.success && res.room) {
+          setActiveRoom(res.room);
+          setChatMessages([]);
+        } else {
+          setErrorMessage(res.error || 'Failed to join room');
+        }
+      } catch {
+        setErrorMessage('Could not join cloud room. Check the room code and try again.');
+      } finally {
+        setIsBusy(false);
+      }
+      return;
+    }
 
     const joiningPlayer: MultiplayerPlayer = {
       id: profile.id,
@@ -127,7 +229,7 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
       lastActive: Date.now(),
     };
 
-    const res = multiplayerService.joinRoom(roomCodeInput.trim(), joiningPlayer);
+    const res = multiplayerService.joinRoom(code.trim(), joiningPlayer);
     if (res.success && res.room) {
       setActiveRoom(res.room);
       setChatMessages([
@@ -145,16 +247,45 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
     }
   };
 
-  const handleToggleReady = () => {
+  const handleJoinByCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    void joinRoomWithCode(roomCodeInput);
+  };
+
+  const handleToggleReady = async () => {
     if (!activeRoom) return;
     soundManager.playButtonClick();
+
+    if (isCloudMode && user) {
+      const currentReady = activeRoom.players.find(p => p.id === user.uid)?.isReady ?? false;
+      try {
+        await toggleCloudMemberReady(activeRoom.id, user.uid, !currentReady, profile);
+      } catch {
+        setErrorMessage('Failed to update ready state.');
+      }
+      return;
+    }
+
     const updated = multiplayerService.toggleReady(activeRoom.id, profile.id);
     if (updated) setActiveRoom(updated);
   };
 
-  const handleLeaveRoom = () => {
+  const handleLeaveRoom = async () => {
     if (!activeRoom) return;
     soundManager.playButtonClick();
+
+    if (isCloudMode && user) {
+      const hostLeaving = activeRoom.hostId === user.uid;
+      try {
+        await leaveCloudRoom(activeRoom.id, user.uid, hostLeaving);
+      } catch {
+        // Still clear local UI state
+      }
+      setActiveRoom(null);
+      setChatMessages([]);
+      return;
+    }
+
     multiplayerService.leaveRoom(activeRoom.id, profile.id);
     setActiveRoom(null);
   };
@@ -167,21 +298,50 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
     setTimeout(() => setIsCopied(false), 2000);
   };
 
-  const handleSendChat = (e: React.FormEvent) => {
+  const handleSendChat = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeRoom || !chatInput.trim()) return;
-    multiplayerService.sendChatMessage(activeRoom.id, profile.id, profile.username, chatInput);
+
+    const text = chatInput;
     setChatInput('');
+
+    if (isCloudMode && user) {
+      try {
+        await sendCloudRoomMessage(activeRoom.id, user.uid, profile.username, text);
+      } catch {
+        setErrorMessage('Failed to send message.');
+      }
+      return;
+    }
+
+    multiplayerService.sendChatMessage(activeRoom.id, profile.id, profile.username, text);
   };
 
-  const handleQuickEmote = (emoteText: string) => {
+  const handleQuickEmote = async (emoteText: string) => {
     if (!activeRoom) return;
+    if (isCloudMode && user) {
+      try {
+        await sendCloudRoomMessage(activeRoom.id, user.uid, profile.username, emoteText);
+      } catch {
+        setErrorMessage('Failed to send emote.');
+      }
+      return;
+    }
     multiplayerService.sendChatMessage(activeRoom.id, profile.id, profile.username, emoteText);
   };
 
-  const handleStartGame = () => {
-    if (!activeRoom || activeRoom.hostId !== profile.id) return;
+  const handleStartGame = async () => {
+    if (!activeRoom || activeRoom.hostId !== currentPlayerId) return;
     soundManager.playWin();
+
+    if (isCloudMode && user) {
+      try {
+        await startCloudRoomGame(activeRoom.id);
+      } catch {
+        setErrorMessage('Failed to start cloud game.');
+      }
+      return;
+    }
 
     multiplayerService.broadcast({
       type: 'GAME_STARTED',
@@ -194,8 +354,8 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
     setActiveRoom(updated);
   };
 
-  const isHost = activeRoom?.hostId === profile.id;
-  const isMeReady = activeRoom?.players.find(p => p.id === profile.id)?.isReady;
+  const isHost = activeRoom?.hostId === currentPlayerId;
+  const isMeReady = activeRoom?.players.find(p => p.id === currentPlayerId)?.isReady;
 
   return (
     <div className="min-h-screen bg-[#08090d] text-slate-100 pb-20 md:pb-12">
@@ -220,23 +380,51 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
                 <span>Multiplayer Live Lounge</span>
               </h1>
               <p className="text-xs text-slate-400 mt-0.5">
-                Play in real-time rooms with friends or open a second window to test multi-client live sync!
+                {isCloudMode
+                  ? 'Connected to Cloud Firestore — create or join rooms in real time across any device!'
+                  : 'Local multi-tab mode active. Sign in with Google for cross-device cloud multiplayer!'}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              soundManager.playButtonClick();
-              onOpenFirebaseGuide();
-            }}
-            className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors self-start sm:self-auto"
-          >
-            <Server className="w-4 h-4 text-emerald-400" />
-            <span>Realtime Network Info</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {!isCloudMode && (
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={() => {
+                  soundManager.playButtonClick();
+                  void signInWithGoogle();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{authLoading ? 'Signing in...' : 'Enable Cloud Sync'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playButtonClick();
+                onOpenFirebaseGuide();
+              }}
+              className="px-3.5 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+            >
+              {isCloudMode ? (
+                <Cloud className="w-4 h-4 text-emerald-400" />
+              ) : (
+                <Server className="w-4 h-4 text-amber-400" />
+              )}
+              <span>{isCloudMode ? 'Cloud Live Active' : 'Realtime Network Info'}</span>
+            </button>
+          </div>
         </div>
+
+        {errorMessage && (
+          <div className="p-3 rounded-xl bg-red-950/40 border border-red-500/40 text-xs text-red-300 font-medium">
+            {errorMessage}
+          </div>
+        )}
 
         {/* If Not in a Room: Lobby List + Create / Join Forms */}
         {!activeRoom ? (
@@ -305,9 +493,10 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-serif font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-transform active:scale-95"
+                  disabled={isBusy}
+                  className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-serif font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-transform active:scale-95 disabled:opacity-60"
                 >
-                  Create Room
+                  {isBusy ? 'Creating...' : 'Create Room'}
                 </button>
               </form>
             </div>
@@ -339,16 +528,21 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
 
                 <button
                   type="submit"
-                  className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-bold text-xs uppercase tracking-wider transition-colors"
+                  disabled={isBusy}
+                  className="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/40 font-bold text-xs uppercase tracking-wider transition-colors disabled:opacity-60"
                 >
-                  Join Room
+                  {isBusy ? 'Joining...' : 'Join Room'}
                 </button>
               </form>
 
               <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-400 space-y-1">
-                <span className="font-semibold text-slate-200">How to test real-time:</span>
+                <span className="font-semibold text-slate-200">
+                  {isCloudMode ? 'Live Cloud Multiplayer:' : 'How to test real-time:'}
+                </span>
                 <p>
-                  Open this application in a second browser window or private tab. Create a room here, copy the code, and join from the other window to test live player interaction!
+                  {isCloudMode
+                    ? 'Share your 6-character room code with any friend signed in with Google to play together in real time across devices.'
+                    : 'Open this application in a second browser window or tab, or sign in with Google to play across devices!'}
                 </p>
               </div>
             </div>
@@ -374,25 +568,14 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
                       <div>
                         <div className="font-semibold text-xs text-slate-200">{r.name}</div>
                         <div className="text-[10px] text-slate-400 uppercase mt-0.5">
-                          {r.gameId} · Min: {r.minBet} coins · {r.players.length}/{r.maxPlayers} players
+                          {r.gameId} · Min: {r.minBet} coins · Code: {r.code}
                         </div>
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          const joiningPlayer: MultiplayerPlayer = {
-                            id: profile.id,
-                            name: profile.username,
-                            avatar: profile.avatar,
-                            chips: profile.coins,
-                            isHost: false,
-                            isReady: false,
-                            lastActive: Date.now(),
-                          };
-                          const res = multiplayerService.joinRoom(r.code, joiningPlayer);
-                          if (res.success && res.room) setActiveRoom(res.room);
-                        }}
-                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs"
+                        disabled={isBusy}
+                        onClick={() => void joinRoomWithCode(r.code)}
+                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold text-xs disabled:opacity-60"
                       >
                         Join
                       </button>
@@ -499,7 +682,7 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
                       </div>
 
                       <div className="font-semibold text-xs text-slate-200 truncate max-w-full">
-                        {p.name} {p.id === profile.id ? '(You)' : ''}
+                        {p.name} {p.id === currentPlayerId ? '(You)' : ''}
                       </div>
 
                       <div className="text-[10px] text-amber-400 font-mono">
@@ -546,7 +729,7 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
                       className={`p-2 rounded-xl ${
                         msg.isSystem
                           ? 'bg-amber-950/30 text-amber-300 text-center text-[11px]'
-                          : msg.senderId === profile.id
+                          : msg.senderId === currentPlayerId
                           ? 'bg-amber-500/10 border border-amber-500/30 text-slate-200 ml-4'
                           : 'bg-[#181a26] border border-slate-800 text-slate-300 mr-4'
                       }`}

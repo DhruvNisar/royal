@@ -1,7 +1,8 @@
 import React from 'react';
-import { Volume2, VolumeX, Settings, Sparkles, Shield, Gift } from 'lucide-react';
+import { Volume2, VolumeX, Settings, Gift, LogIn, Cloud } from 'lucide-react';
 import { UserProfile, SoundSettings } from '../../types';
 import { soundManager } from '../../services/sound';
+import { useFirebase } from '../../contexts/FirebaseContext';
 
 interface HeaderProps {
   currentView: string;
@@ -22,6 +23,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenDailyReward,
   canClaimDailyReward,
 }) => {
+  const { user, authLoading, signInWithGoogle } = useFirebase();
+
   const toggleSound = () => {
     const next = !soundSettings.sfxEnabled;
     soundManager.updateSettings({ sfxEnabled: next });
@@ -156,6 +159,42 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Google Cloud Sign-In / Profile Shortcut */}
+          {user ? (
+            <button
+              type="button"
+              onClick={() => {
+                soundManager.playButtonClick();
+                onNavigate('profile');
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 transition-colors"
+              title={`Cloud synced as ${user.displayName || user.email || profile.username}`}
+              aria-label="Cloud Account Profile"
+            >
+              <Cloud className="w-4 h-4 shrink-0" />
+              <span className="hidden lg:inline text-xs font-semibold max-w-[96px] truncate">
+                {profile.username}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={() => {
+                soundManager.playButtonClick();
+                void signInWithGoogle();
+              }}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors disabled:opacity-60"
+              title="Sign in with Google for Cloud Save & Multiplayer"
+              aria-label="Sign in with Google"
+            >
+              <LogIn className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">
+                {authLoading ? 'Signing in...' : 'Sign In'}
+              </span>
+            </button>
+          )}
 
           {/* Sound Toggle */}
           <button

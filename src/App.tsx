@@ -46,8 +46,10 @@ import { TowerClimberGame } from './games/tower_climber/TowerClimberGame';
 import { BlindAuctionGame } from './games/blind_auction/BlindAuctionGame';
 
 import { Sparkles, ArrowRight } from 'lucide-react';
+import { useFirebase } from './contexts/FirebaseContext';
 
 export default function App() {
+  const { cloudHydrationVersion, scheduleProfileSync } = useFirebase();
   const [profile, setProfile] = useState<UserProfile>(() => storageManager.getProfile());
   const [soundSettings, setSoundSettings] = useState<SoundSettings>(() => storageManager.getSoundSettings());
   const [navState, setNavState] = useState<AppNavigationState>(() =>
@@ -62,10 +64,19 @@ export default function App() {
   const currentView = navState.currentView;
   const pendingScrollRestoreRef = useRef<number | null>(null);
 
-  // Sync profile from storage
-  const refreshProfile = () => {
-    setProfile(storageManager.getProfile());
-  };
+  // Hydrate React profile state whenever cloud auth finishes loading/bootstrapping
+  useEffect(() => {
+    if (cloudHydrationVersion > 0) {
+      setProfile(storageManager.getProfile());
+    }
+  }, [cloudHydrationVersion]);
+
+  // Sync profile from storage and schedule debounced cloud save when signed in
+  const refreshProfile = useCallback(() => {
+    const fresh = storageManager.getProfile();
+    setProfile(fresh);
+    scheduleProfileSync(fresh);
+  }, [scheduleProfileSync]);
 
   useEffect(() => {
     // Dismiss splash screen smoothly after short duration or allow instant click

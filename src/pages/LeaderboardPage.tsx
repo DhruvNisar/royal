@@ -1,13 +1,16 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { UserProfile } from '../types';
 import { soundManager } from '../services/sound';
-import { Trophy, Medal, Crown, Star, Flame, Users } from 'lucide-react';
+import { useFirebase } from '../contexts/FirebaseContext';
+import { CloudLeaderboardRecord, fetchCloudLeaderboard } from '../services/cloudSync';
+import { Trophy, Cloud, RefreshCw, LogIn } from 'lucide-react';
 
 interface LeaderboardPageProps {
   profile: UserProfile;
 }
 
 interface LeaderboardEntry {
+  id: string;
   rank: number;
   name: string;
   avatar: string;
@@ -16,37 +19,112 @@ interface LeaderboardEntry {
   tier: string;
   winRate: number;
   isCurrentUser?: boolean;
+  isCloudPlayer?: boolean;
+}
+
+function avatarToEmoji(avatar: string): string {
+  switch (avatar) {
+    case 'crown':
+      return '👑';
+    case 'lion':
+      return '🦁';
+    case 'diamond':
+      return '💎';
+    case 'star':
+      return '⭐';
+    case 'fire':
+      return '🔥';
+    default:
+      return '♠';
+  }
+}
+
+function levelToTier(level: number): string {
+  if (level >= 15) return 'Royal Ace Elite';
+  if (level >= 10) return 'Platinum VIP';
+  if (level >= 6) return 'Gold VIP';
+  if (level >= 3) return 'Silver VIP';
+  return 'Bronze VIP';
 }
 
 export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => {
+  const { user, authReady, authLoading, signInWithGoogle } = useFirebase();
   const [timeframe, setTimeframe] = useState<'daily' | 'weekly' | 'allTime'>('weekly');
+  const [cloudEntries, setCloudEntries] = useState<CloudLeaderboardRecord[]>([]);
+  const [loadingCloud, setLoadingCloud] = useState<boolean>(false);
+  const [cloudError, setCloudError] = useState<string | null>(null);
 
-  // Realistic leaderboard data based on timeframe with user injected at appropriate rank
+  const isCloudAuthenticated = Boolean(authReady && user && user.emailVerified);
+
+  const loadCloudLeaderboard = useCallback(async () => {
+    if (!isCloudAuthenticated) return;
+    setLoadingCloud(true);
+    setCloudError(null);
+    try {
+      const records = await fetchCloudLeaderboard(50);
+      setCloudEntries(records);
+    } catch {
+      setCloudError('Could not load live cloud rankings right now.');
+    } finally {
+      setLoadingCloud(false);
+    }
+  }, [isCloudAuthenticated]);
+
+  useEffect(() => {
+    if (isCloudAuthenticated) {
+      void loadCloudLeaderboard();
+    } else {
+      setCloudEntries([]);
+    }
+  }, [isCloudAuthenticated, loadCloudLeaderboard]);
+
   const generateLeaderboard = (): LeaderboardEntry[] => {
-    const userCoins = profile.totalWon;
-    const baseRoster = [
-      { name: 'VegasTycoon_88', avatar: '👑', coinsWon: 245000, level: 24, tier: 'Royal Ace Elite', winRate: 64 },
-      { name: 'MonteCarloKing', avatar: '💎', coinsWon: 182000, level: 19, tier: 'Platinum VIP', winRate: 58 },
-      { name: 'DiamondDuchess', avatar: '🦁', coinsWon: 145000, level: 16, tier: 'Platinum VIP', winRate: 55 },
-      { name: 'HighStakesSam', avatar: '♠', coinsWon: 98000, level: 14, tier: 'Gold VIP', winRate: 52 },
-      { name: 'RouletteRider', avatar: '🔥', coinsWon: 74000, level: 12, tier: 'Gold VIP', winRate: 50 },
-      { name: 'AceDealt_21', avatar: '⭐', coinsWon: 52000, level: 9, tier: 'Gold VIP', winRate: 48 },
-      { name: 'LadyLuckPro', avatar: '👑', coinsWon: 38000, level: 7, tier: 'Silver VIP', winRate: 46 },
-      { name: 'ChipCollector', avatar: '🦁', coinsWon: 22000, level: 5, tier: 'Silver VIP', winRate: 44 },
+    const baseRoster: Omit<LeaderboardEntry, 'rank'>[] = [
+      { id: 'bot_1', name: 'VegasTycoon_88', avatar: '👑', coinsWon: 245000, level: 24, tier: 'Royal Ace Elite', winRate: 64 },
+      { id: 'bot_2', name: 'MonteCarloKing', avatar: '💎', coinsWon: 182000, level: 19, tier: 'Platinum VIP', winRate: 58 },
+      { id: 'bot_3', name: 'DiamondDuchess', avatar: '🦁', coinsWon: 145000, level: 16, tier: 'Platinum VIP', winRate: 55 },
+      { id: 'bot_4', name: 'HighStakesSam', avatar: '♠', coinsWon: 98000, level: 14, tier: 'Gold VIP', winRate: 52 },
+      { id: 'bot_5', name: 'RouletteRider', avatar: '🔥', coinsWon: 74000, level: 12, tier: 'Gold VIP', winRate: 50 },
+      { id: 'bot_6', name: 'AceDealt_21', avatar: '⭐', coinsWon: 52000, level: 9, tier: 'Gold VIP', winRate: 48 },
+      { id: 'bot_7', name: 'LadyLuckPro', avatar: '👑', coinsWon: 38000, level: 7, tier: 'Silver VIP', winRate: 46 },
+      { id: 'bot_8', name: 'ChipCollector', avatar: '🦁', coinsWon: 22000, level: 5, tier: 'Silver VIP', winRate: 44 },
     ];
 
-    const userEntry: LeaderboardEntry = {
-      rank: 0,
+    const cloudMapped: Omit<LeaderboardEntry, 'rank'>[] = cloudEntries.map(rec => {
+      const isMe = Boolean(user && rec.uid === user.uid);
+      return {
+        id: `cloud_${rec.uid}`,
+        name: isMe ? `${rec.username} (You)` : rec.username,
+        avatar: avatarToEmoji(rec.avatar),
+        coinsWon: isMe ? Math.max(rec.totalWon, profile.totalWon) : rec.totalWon,
+        level: isMe ? Math.max(rec.level, profile.level) : rec.level,
+        tier: levelToTier(isMe ? Math.max(rec.level, profile.level) : rec.level),
+        winRate: rec.gamesPlayed > 0 ? Math.round((rec.gamesWon / rec.gamesPlayed) * 100) : 0,
+        isCurrentUser: isMe,
+        isCloudPlayer: true,
+      };
+    });
+
+    const hasMeInCloud = cloudMapped.some(entry => entry.isCurrentUser);
+
+    const userEntry: Omit<LeaderboardEntry, 'rank'> = {
+      id: 'local_current_user',
       name: `${profile.username} (You)`,
-      avatar: profile.avatar === 'crown' ? '👑' : profile.avatar === 'lion' ? '🦁' : profile.avatar === 'diamond' ? '💎' : '♠',
-      coinsWon: userCoins,
+      avatar: avatarToEmoji(profile.avatar),
+      coinsWon: profile.totalWon,
       level: profile.level,
-      tier: profile.level >= 15 ? 'Royal Ace Elite' : profile.level >= 10 ? 'Platinum VIP' : profile.level >= 6 ? 'Gold VIP' : 'Silver VIP',
+      tier: levelToTier(profile.level),
       winRate: profile.gamesPlayed > 0 ? Math.round((profile.gamesWon / profile.gamesPlayed) * 100) : 0,
       isCurrentUser: true,
+      isCloudPlayer: isCloudAuthenticated,
     };
 
-    const combined = [...baseRoster, userEntry].sort((a, b) => b.coinsWon - a.coinsWon);
+    const combined = [
+      ...cloudMapped,
+      ...(hasMeInCloud ? [] : [userEntry]),
+      ...baseRoster,
+    ].sort((a, b) => b.coinsWon - a.coinsWon);
+
     return combined.map((entry, idx) => ({ ...entry, rank: idx + 1 }));
   };
 
@@ -68,27 +146,74 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
             </p>
           </div>
 
-          {/* Timeframe Switcher */}
-          <div className="flex items-center gap-1 bg-[#13151f] p-1 rounded-xl border border-slate-800">
-            {(['daily', 'weekly', 'allTime'] as const).map(tf => (
+          <div className="flex flex-wrap items-center gap-2">
+            {isCloudAuthenticated && (
               <button
-                key={tf}
                 type="button"
+                disabled={loadingCloud}
                 onClick={() => {
                   soundManager.playButtonClick();
-                  setTimeframe(tf);
+                  void loadCloudLeaderboard();
                 }}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${
-                  timeframe === tf
-                    ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
-                    : 'text-slate-400 hover:text-slate-200'
-                }`}
+                className="px-3 py-1.5 rounded-xl bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60"
               >
-                {tf === 'allTime' ? 'All-Time' : tf}
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingCloud ? 'animate-spin' : ''}`} />
+                <span>Live Cloud ({cloudEntries.length})</span>
               </button>
-            ))}
+            )}
+
+            {/* Timeframe Switcher */}
+            <div className="flex items-center gap-1 bg-[#13151f] p-1 rounded-xl border border-slate-800">
+              {(['daily', 'weekly', 'allTime'] as const).map(tf => (
+                <button
+                  key={tf}
+                  type="button"
+                  onClick={() => {
+                    soundManager.playButtonClick();
+                    setTimeframe(tf);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold uppercase tracking-wider transition-all ${
+                    timeframe === tf
+                      ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {tf === 'allTime' ? 'All-Time' : tf}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
+
+        {/* Guest Cloud Leaderboard Banner */}
+        {!isCloudAuthenticated && (
+          <div className="bg-[#12141c] border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <Cloud className="w-5 h-5 text-amber-400 shrink-0" />
+              <div className="text-xs text-slate-300">
+                Sign in with Google to publish your rank to the live global cloud leaderboard and compete with verified players.
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={() => {
+                soundManager.playButtonClick();
+                void signInWithGoogle();
+              }}
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0 transition-colors disabled:opacity-60"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>{authLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+            </button>
+          </div>
+        )}
+
+        {cloudError && (
+          <div className="text-xs text-amber-300 bg-amber-950/30 border border-amber-500/30 rounded-xl px-4 py-2.5">
+            {cloudError}
+          </div>
+        )}
 
         {/* User Rank Callout */}
         <div className="bg-gradient-to-r from-amber-950/60 via-[#1e1b10] to-amber-950/60 border border-amber-500/40 rounded-2xl p-4 flex items-center justify-between shadow-xl">
@@ -122,7 +247,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
 
             return (
               <div
-                key={entry.name}
+                key={entry.id}
                 className={`p-5 rounded-2xl border ${colors} shadow-xl flex flex-col items-center text-center space-y-3 transition-transform ${podiumOrder}`}
               >
                 <div className="relative">
@@ -139,7 +264,14 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
                 </div>
 
                 <div>
-                  <h3 className="font-serif font-bold text-base text-slate-100">{entry.name}</h3>
+                  <h3 className="font-serif font-bold text-base text-slate-100 flex items-center justify-center gap-1.5">
+                    <span>{entry.name}</span>
+                    {entry.isCloudPlayer && (
+                      <span title="Verified Cloud Player" className="inline-flex">
+                        <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                      </span>
+                    )}
+                  </h3>
                   <p className="text-xs text-amber-400/80 font-medium">{entry.tier}</p>
                 </div>
 
@@ -170,7 +302,7 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
               <tbody className="divide-y divide-slate-800/60 font-mono">
                 {list.slice(3).map(entry => (
                   <tr
-                    key={entry.name}
+                    key={entry.id}
                     className={`transition-colors ${
                       entry.isCurrentUser ? 'bg-amber-500/10 font-bold' : 'hover:bg-slate-900/40'
                     }`}
@@ -181,6 +313,11 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
                       <span className={entry.isCurrentUser ? 'text-amber-300' : 'text-slate-200'}>
                         {entry.name}
                       </span>
+                      {entry.isCloudPlayer && (
+                        <span title="Verified Cloud Player" className="inline-flex">
+                          <Cloud className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-4 text-slate-400 font-sans">{entry.tier}</td>
                     <td className="py-3 px-4 text-center text-slate-300">{entry.winRate}%</td>

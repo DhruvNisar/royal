@@ -1,0 +1,416 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // PILLAR 0: GLOBAL SAFETY NET (Default-Deny Catch-All)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PHASE 3: HARDENED GLOBAL PRIMITIVES
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidAvatar(avatar) {
+      return avatar is string && avatar in ['crown', 'lion', 'diamond', 'spade', 'star', 'fire'];
+    }
+
+    function isValidTxType(txType) {
+      return txType is string && txType in ['bet', 'win', 'daily_reward', 'quest', 'reload', 'split_bet', 'insurance', 'refund'];
+    }
+
+    function isValidRoomGame(gameId) {
+      return gameId is string && gameId in ['poker', 'blackjack'];
+    }
+
+    function isValidRoomStatus(status) {
+      return status is string && status in ['waiting', 'in_game', 'closed'];
+    }
+
+    // =========================================================================
+    // PILLAR 2: VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // =========================================================================
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatar', 'coins', 'xp', 'level',
+          'gamesPlayed', 'gamesWon', 'totalWon', 'totalWagered',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatar', 'coins', 'xp', 'level',
+          'gamesPlayed', 'gamesWon', 'totalWon', 'totalWagered',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 24
+        && isValidAvatar(data.avatar)
+        && data.coins is int && data.coins >= 0 && data.coins <= 100000000
+        && data.xp is int && data.xp >= 0 && data.xp <= 100000000
+        && data.level is int && data.level >= 1 && data.level <= 1000
+        && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 10000000
+        && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= data.gamesPlayed
+        && data.totalWon is int && data.totalWon >= 0 && data.totalWon <= 1000000000
+        && data.totalWagered is int && data.totalWagered >= 0 && data.totalWagered <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['uid', 'type', 'game', 'amount', 'balanceAfter', 'description', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'type', 'game', 'amount', 'balanceAfter', 'description', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidTxType(data.type)
+        && data.game is string && data.game.size() >= 1 && data.game.size() <= 40 && data.game.matches('^[a-z0-9_]+$')
+        && data.amount is int && data.amount >= 1 && data.amount <= 10000000
+        && data.balanceAfter is int && data.balanceAfter >= 0 && data.balanceAfter <= 100000000
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return data.keys().hasAll([
+          'uid', 'username', 'avatar', 'level', 'totalWon',
+          'gamesPlayed', 'gamesWon', 'isPublic', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'username', 'avatar', 'level', 'totalWon',
+          'gamesPlayed', 'gamesWon', 'isPublic', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 24
+        && isValidAvatar(data.avatar)
+        && data.level is int && data.level >= 1 && data.level <= 1000
+        && data.totalWon is int && data.totalWon >= 0 && data.totalWon <= 1000000000
+        && data.gamesPlayed is int && data.gamesPlayed >= 0 && data.gamesPlayed <= 10000000
+        && data.gamesWon is int && data.gamesWon >= 0 && data.gamesWon <= data.gamesPlayed
+        && data.isPublic is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data, roomId) {
+      return data.keys().hasAll([
+          'roomId', 'code', 'name', 'gameId', 'hostId',
+          'minBet', 'maxPlayers', 'status', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'code', 'name', 'gameId', 'hostId',
+          'minBet', 'maxPlayers', 'status', 'isPublic',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && data.code is string && data.code.size() == 6 && data.code.matches('^[A-Z0-9]{6}$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 48
+        && isValidRoomGame(data.gameId)
+        && isValidId(data.hostId)
+        && data.minBet is int && data.minBet >= 10 && data.minBet <= 10000
+        && data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 6
+        && isValidRoomStatus(data.status)
+        && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMember(data, roomId, memberId) {
+      return data.keys().hasAll([
+          'uid', 'roomId', 'name', 'avatar', 'chips',
+          'isHost', 'isReady', 'joinedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'roomId', 'name', 'avatar', 'chips',
+          'isHost', 'isReady', 'joinedAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == memberId
+        && data.uid == request.auth.uid
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 24
+        && isValidAvatar(data.avatar)
+        && data.chips is int && data.chips >= 0 && data.chips <= 100000000
+        && data.isHost is bool
+        && data.isReady is bool
+        && data.joinedAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoomMessage(data, roomId) {
+      return data.keys().hasAll(['roomId', 'senderId', 'senderName', 'text', 'createdAt'])
+        && data.keys().hasOnly(['roomId', 'senderId', 'senderName', 'text', 'createdAt'])
+        && isValidId(data.roomId)
+        && data.roomId == roomId
+        && isValidId(data.senderId)
+        && data.senderId == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    // Master Gate relational lookup helpers (called ONLY after auth & static checks)
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function roomDoc(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function isRoomMember(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+    }
+
+    // =========================================================================
+    // COLLECTION 1: /users/{userId} (Owner-Only Private Profile)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Profile Customization (nickname / avatar)
+          incoming().diff(existing()).affectedKeys().hasOnly(['username', 'avatar', 'updatedAt'])
+          ||
+          // Action 2: Gameplay Bankroll & Stats Sync
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'username', 'avatar', 'coins', 'xp', 'level',
+            'gamesPlayed', 'gamesWon', 'totalWon', 'totalWagered', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      // =======================================================================
+      // COLLECTION 2: /users/{userId}/transactions/{transactionId} (Append-Only Ledger)
+      // =======================================================================
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId)
+          && isValidId(transactionId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid;
+
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(transactionId)
+          && userId == request.auth.uid
+          && isValidWalletTransaction(incoming())
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // COLLECTION 3: /leaderboard/{userId} (Split Public Ranking — Zero PII)
+    // =========================================================================
+    match /leaderboard/{userId} {
+      allow get: if isVerifiedUser()
+        && isValidId(userId)
+        && (existing().isPublic == true || userId == request.auth.uid);
+
+      allow list: if isVerifiedUser()
+        && existing().isPublic == true;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(userId));
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidLeaderboardEntry(incoming())
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'username', 'avatar', 'level', 'totalWon',
+          'gamesPlayed', 'gamesWon', 'isPublic', 'updatedAt'
+        ])
+        && exists(/databases/$(database)/documents/users/$(userId));
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // =========================================================================
+    // COLLECTION 4: /rooms/{roomId} (Live Cloud Multiplayer Rooms)
+    // =========================================================================
+    match /rooms/{roomId} {
+      allow get: if isVerifiedUser()
+        && isValidId(roomId)
+        && (existing().isPublic == true || existing().hostId == request.auth.uid || isRoomMember(roomId));
+
+      allow list: if isVerifiedUser()
+        && existing().isPublic == true
+        && existing().status != 'closed';
+
+      allow create: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidRoom(incoming(), roomId)
+        && incoming().hostId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/rooms/$(roomId)/members/$(request.auth.uid));
+
+      allow update: if isVerifiedUser()
+        && isValidId(roomId)
+        && isValidRoom(incoming(), roomId)
+        && existing().status != 'closed'
+        && incoming().roomId == existing().roomId
+        && incoming().code == existing().code
+        && incoming().hostId == existing().hostId
+        && incoming().gameId == existing().gameId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Host Starts Game (waiting -> in_game)
+          (
+            existing().hostId == request.auth.uid
+            && existing().status == 'waiting'
+            && incoming().status == 'in_game'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          ||
+          // Action 2: Host Closes Room (terminal lock)
+          (
+            existing().hostId == request.auth.uid
+            && incoming().status == 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if false;
+
+      // =======================================================================
+      // COLLECTION 5: /rooms/{roomId}/members/{memberId} (Seated Players)
+      // =======================================================================
+      match /members/{memberId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && roomExists(roomId)
+          && (roomDoc(roomId).data.isPublic == true || isRoomMember(roomId));
+
+        allow list: if isVerifiedUser()
+          && isValidId(roomId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && (roomDoc(roomId).data.isPublic == true || isRoomMember(roomId));
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidRoomMember(incoming(), roomId, memberId)
+          && incoming().joinedAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/rooms/$(roomId))
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.status != 'closed'
+          && incoming().isHost == (getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid);
+
+        allow update: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && isValidRoomMember(incoming(), roomId, memberId)
+          && incoming().uid == existing().uid
+          && incoming().roomId == existing().roomId
+          && incoming().isHost == existing().isHost
+          && incoming().joinedAt == existing().joinedAt
+          && incoming().updatedAt == request.time
+          && roomExists(roomId)
+          && roomDoc(roomId).data.status != 'closed'
+          && (
+            // Action: Toggle Ready or Sync Seat Stack
+            incoming().diff(existing()).affectedKeys().hasOnly(['isReady', 'chips', 'name', 'avatar', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(memberId)
+          && memberId == request.auth.uid
+          && roomExists(roomId);
+      }
+
+      // =======================================================================
+      // COLLECTION 6: /rooms/{roomId}/messages/{messageId} (Table Chat)
+      // =======================================================================
+      match /messages/{messageId} {
+        allow get: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow list: if isVerifiedUser()
+          && isValidId(roomId)
+          && existing().roomId == roomId
+          && roomExists(roomId)
+          && isRoomMember(roomId);
+
+        allow create: if isVerifiedUser()
+          && isValidId(roomId)
+          && isValidId(messageId)
+          && isValidRoomMessage(incoming(), roomId)
+          && incoming().createdAt == request.time
+          && roomExists(roomId)
+          && roomDoc(roomId).data.status != 'closed'
+          && isRoomMember(roomId);
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

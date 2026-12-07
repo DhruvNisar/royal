@@ -1,6 +1,8 @@
 import React from 'react';
-import { X, Server, Database, CheckCircle, Info, ExternalLink } from 'lucide-react';
+import { X, Server, Database, CheckCircle, LogIn, Cloud } from 'lucide-react';
 import { soundManager } from '../../services/sound';
+import { useFirebase } from '../../contexts/FirebaseContext';
+import { FIREBASE_PROJECT_ID } from '../../firebase';
 
 interface FirebaseSetupModalProps {
   isOpen: boolean;
@@ -8,7 +10,11 @@ interface FirebaseSetupModalProps {
 }
 
 export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, onClose }) => {
+  const { user, authLoading, signInWithGoogle } = useFirebase();
+
   if (!isOpen) return null;
+
+  const isCloudActive = Boolean(user && user.emailVerified);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
@@ -16,7 +22,7 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
         <div className="flex items-center justify-between pb-4 border-b border-slate-800">
           <div className="flex items-center gap-2">
             <Server className="w-5 h-5 text-amber-400" />
-            <h2 className="font-serif font-bold text-lg">Multiplayer & Cloud Architecture</h2>
+            <h2 className="font-serif font-bold text-lg">Multiplayer & Cloud Sync</h2>
           </div>
           <button
             type="button"
@@ -32,47 +38,79 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
 
         <div className="py-4 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed">
           {/* Status Badge */}
-          <div className="p-3 rounded-xl bg-emerald-950/40 border border-emerald-500/30 flex items-start gap-3 text-emerald-200">
-            <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+          <div
+            className={`p-3 rounded-xl border flex items-start gap-3 ${
+              isCloudActive
+                ? 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
+                : 'bg-amber-950/30 border-amber-500/30 text-amber-200'
+            }`}
+          >
+            {isCloudActive ? (
+              <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            ) : (
+              <Cloud className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+            )}
             <div>
-              <div className="font-bold text-emerald-300 text-sm">Active Mode: Real-Time Multi-Client Sync</div>
-              <div className="text-xs text-emerald-200/80 mt-0.5">
-                Multiplayer rooms are fully functional and synchronized in real time across browser windows and tabs using BroadcastChannel and local multi-client state.
+              <div className="font-bold text-sm">
+                {isCloudActive
+                  ? 'Active Mode: Firebase Cloud Realtime Sync'
+                  : 'Active Mode: Local Multi-Tab Sync (Guest)'}
+              </div>
+              <div className="text-xs opacity-85 mt-0.5">
+                {isCloudActive
+                  ? 'Your profile, bankroll, public leaderboard rank, and multiplayer rooms are synchronized in real time via Cloud Firestore.'
+                  : 'Sign in with Google to unlock cross-device cloud multiplayer rooms, live global leaderboard rankings, and automatic bankroll cloud backup.'}
               </div>
             </div>
           </div>
 
           <div className="space-y-2">
             <h3 className="font-serif font-bold text-amber-300 text-sm uppercase tracking-wide">
-              How Real Multiplayer Works in ROYAL ACE
+              How Multiplayer Works in ROYAL ACE
             </h3>
             <p>
-              When you create a multiplayer room (e.g. room code <code className="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">ACE777</code>), you can open a second browser window, join that exact code, and both players will immediately sit at the same table, ready up, and compete in real-time poker hands or blackjack!
+              Create a room and share its 6-character code (for example{' '}
+              <code className="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">ACE777</code>) with
+              friends. Signed-in players sync live across any device through Cloud Firestore; guest
+              sessions continue to work across tabs on the same browser.
             </p>
           </div>
 
           <div className="p-3 rounded-xl bg-slate-900 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 font-semibold text-slate-200 text-xs">
               <Database className="w-4 h-4 text-amber-400" />
-              <span>Cloud Firebase Realtime & Firestore Instructions:</span>
+              <span>Connected Cloud Backend</span>
             </div>
-            <ol className="list-decimal list-inside space-y-1.5 text-xs text-slate-400">
-              <li>Open your Firebase Console and create a project for your domain.</li>
-              <li>Enable Firestore Database in production or test mode.</li>
-              <li>Enable Anonymous / Email Authentication.</li>
-              <li>Supply environment variables via your cloud deployment configuration:
-                <div className="mt-1 font-mono text-[11px] bg-slate-950 p-2 rounded text-slate-300 border border-slate-800">
-                  VITE_FIREBASE_API_KEY="..."<br />
-                  VITE_FIREBASE_PROJECT_ID="..."<br />
-                  VITE_FIREBASE_DATABASE_URL="..."
-                </div>
-              </li>
-              <li>The client will seamlessly upgrade from local broadcast sync to global Firebase websocket listeners.</li>
-            </ol>
+            <div className="text-xs text-slate-400 space-y-1">
+              <div>
+                Project:{' '}
+                <code className="text-amber-300 font-mono">{FIREBASE_PROJECT_ID}</code>
+              </div>
+              <div>
+                Authentication:{' '}
+                <span className="text-slate-200">
+                  {isCloudActive ? `Signed in as ${user?.email || user?.displayName}` : 'Not signed in (Guest)'}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="pt-2 flex justify-end">
+        <div className="pt-2 flex items-center justify-end gap-2">
+          {!isCloudActive && (
+            <button
+              type="button"
+              disabled={authLoading}
+              onClick={() => {
+                soundManager.playButtonClick();
+                void signInWithGoogle();
+              }}
+              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-60"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              <span>{authLoading ? 'Signing In...' : 'Sign in with Google'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {

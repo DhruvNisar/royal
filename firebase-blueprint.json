@@ -1,0 +1,411 @@
+{
+  "entities": {
+    "UserProfileDoc": {
+      "title": "User Profile",
+      "description": "Private owner-only virtual casino player profile synced across devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Player display nickname."
+        },
+        "avatar": {
+          "type": "string",
+          "enum": ["crown", "lion", "diamond", "spade", "star", "fire"],
+          "description": "Selected avatar emblem key."
+        },
+        "coins": {
+          "type": "integer",
+          "description": "Virtual casino coin balance (0 to 100000000)."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Accumulated experience points."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current VIP level (1 to 1000)."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total games played."
+        },
+        "gamesWon": {
+          "type": "integer",
+          "description": "Total games won."
+        },
+        "totalWon": {
+          "type": "integer",
+          "description": "Cumulative virtual coins won."
+        },
+        "totalWagered": {
+          "type": "integer",
+          "description": "Cumulative virtual coins wagered."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the cloud profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest cloud profile sync."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "avatar",
+        "coins",
+        "xp",
+        "level",
+        "gamesPlayed",
+        "gamesWon",
+        "totalWon",
+        "totalWagered",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WalletTransactionDoc": {
+      "title": "Wallet Transaction",
+      "description": "Append-only virtual wallet transaction record owned by a single user.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "type": {
+          "type": "string",
+          "enum": ["bet", "win", "daily_reward", "quest", "reload", "split_bet", "insurance", "refund"],
+          "description": "Transaction category."
+        },
+        "game": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "Game identifier or system."
+        },
+        "amount": {
+          "type": "integer",
+          "description": "Positive virtual coin amount."
+        },
+        "balanceAfter": {
+          "type": "integer",
+          "description": "Virtual coin balance after the transaction."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Human-readable ledger description."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the transaction."
+        }
+      },
+      "required": [
+        "uid",
+        "type",
+        "game",
+        "amount",
+        "balanceAfter",
+        "description",
+        "createdAt"
+      ]
+    },
+    "LeaderboardEntryDoc": {
+      "title": "Public Leaderboard Entry",
+      "description": "Split public ranking document containing zero PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Player Firebase Auth UID."
+        },
+        "username": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Public display nickname."
+        },
+        "avatar": {
+          "type": "string",
+          "enum": ["crown", "lion", "diamond", "spade", "star", "fire"],
+          "description": "Public avatar icon key."
+        },
+        "level": {
+          "type": "integer",
+          "description": "Public VIP level."
+        },
+        "totalWon": {
+          "type": "integer",
+          "description": "Cumulative virtual coins won."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Cumulative rounds played."
+        },
+        "gamesWon": {
+          "type": "integer",
+          "description": "Cumulative rounds won."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Explicit opt-in visibility flag for leaderboard listing."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest leaderboard update."
+        }
+      },
+      "required": [
+        "uid",
+        "username",
+        "avatar",
+        "level",
+        "totalWon",
+        "gamesPlayed",
+        "gamesWon",
+        "isPublic",
+        "updatedAt"
+      ]
+    },
+    "MultiplayerRoomDoc": {
+      "title": "Multiplayer Room",
+      "description": "Live cloud multiplayer casino room metadata.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Room document identifier."
+        },
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$",
+          "description": "6-character join code."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 48,
+          "description": "Room title."
+        },
+        "gameId": {
+          "type": "string",
+          "enum": ["poker", "blackjack"],
+          "description": "Multiplayer table game type."
+        },
+        "hostId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the room host."
+        },
+        "minBet": {
+          "type": "integer",
+          "description": "Minimum virtual coin stake (10 to 10000)."
+        },
+        "maxPlayers": {
+          "type": "integer",
+          "description": "Maximum seats at the table (2 to 6)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "in_game", "closed"],
+          "description": "Current room lifecycle state."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the room appears in public lobby queries."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest update."
+        }
+      },
+      "required": [
+        "roomId",
+        "code",
+        "name",
+        "gameId",
+        "hostId",
+        "minBet",
+        "maxPlayers",
+        "status",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RoomMemberDoc": {
+      "title": "Room Member",
+      "description": "Seated player inside a multiplayer room subcollection.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Seated player UID."
+        },
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Seated player display nickname."
+        },
+        "avatar": {
+          "type": "string",
+          "enum": ["crown", "lion", "diamond", "spade", "star", "fire"],
+          "description": "Seated player avatar key."
+        },
+        "chips": {
+          "type": "integer",
+          "description": "Displayed virtual chip stack."
+        },
+        "isHost": {
+          "type": "boolean",
+          "description": "Whether this member is the room host."
+        },
+        "isReady": {
+          "type": "boolean",
+          "description": "Ready status for starting the hand."
+        },
+        "joinedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when seated."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest seat update."
+        }
+      },
+      "required": [
+        "uid",
+        "roomId",
+        "name",
+        "avatar",
+        "chips",
+        "isHost",
+        "isReady",
+        "joinedAt",
+        "updatedAt"
+      ]
+    },
+    "RoomMessageDoc": {
+      "title": "Room Chat Message",
+      "description": "Append-only table chat message inside a multiplayer room.",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent room ID."
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Authenticated sender UID."
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Sender nickname."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Chat message body."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the message."
+        }
+      },
+      "required": [
+        "roomId",
+        "senderId",
+        "senderName",
+        "text",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfileDoc" },
+      "description": "Private owner-only cloud player profiles."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/WalletTransactionDoc" },
+      "description": "Append-only owner wallet transaction ledger."
+    },
+    "/leaderboard/{userId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntryDoc" },
+      "description": "Split public High Roller leaderboard entries with zero PII."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/MultiplayerRoomDoc" },
+      "description": "Cloud multiplayer rooms for Texas Hold'em and Blackjack 21."
+    },
+    "/rooms/{roomId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/RoomMemberDoc" },
+      "description": "Seated members inside each multiplayer room."
+    },
+    "/rooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/RoomMessageDoc" },
+      "description": "Live chat messages restricted to active seated room members."
+    }
+  }
+}

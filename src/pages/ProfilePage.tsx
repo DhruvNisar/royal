@@ -1,20 +1,17 @@
-import React, { useState } from 'react';
-import { UserProfile, Achievement } from '../types';
+import React, { useState, useEffect } from 'react';
+import { UserProfile } from '../types';
 import { storageManager } from '../services/storage';
 import { soundManager } from '../services/sound';
 import { CoinCelebration } from '../components/common/CoinCelebration';
+import { useFirebase } from '../contexts/FirebaseContext';
 import {
-  User,
-  Crown,
-  Trophy,
-  Award,
-  Zap,
-  Target,
-  Flame,
-  ShieldCheck,
   CheckCircle2,
   Edit2,
   Check,
+  Cloud,
+  LogIn,
+  LogOut,
+  RefreshCw,
 } from 'lucide-react';
 
 interface ProfilePageProps {
@@ -32,14 +29,29 @@ const AVATAR_OPTIONS = [
 ];
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfile }) => {
+  const {
+    user,
+    authLoading,
+    authError,
+    cloudSyncStatus,
+    lastSyncedAt,
+    signInWithGoogle,
+    signOutUser,
+    syncProfileNow,
+  } = useFirebase();
   const achievements = storageManager.getAchievements();
   const [isEditingName, setIsEditingName] = useState<boolean>(false);
   const [usernameInput, setUsernameInput] = useState<string>(profile.username);
   const [celebrate, setCelebrate] = useState<boolean>(false);
 
+  useEffect(() => {
+    setUsernameInput(profile.username);
+  }, [profile.username]);
+
   const handleSaveUsername = () => {
-    if (!usernameInput.trim()) return;
-    storageManager.updateProfile({ username: usernameInput.trim() });
+    const trimmed = usernameInput.trim().slice(0, 24);
+    if (!trimmed) return;
+    storageManager.updateProfile({ username: trimmed });
     setIsEditingName(false);
     soundManager.playButtonClick();
     onUpdateProfile();
@@ -179,6 +191,104 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfi
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+
+        {/* Cloud Account & Cross-Device Save Card */}
+        <div className="bg-[#12141c] border border-amber-500/25 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5">
+            <div
+              className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
+                user
+                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-400'
+                  : 'bg-amber-500/15 border-amber-500/35 text-amber-400'
+              }`}
+            >
+              <Cloud className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-serif font-bold text-base text-slate-100">
+                  {user ? 'Google Cloud Save Connected' : 'Back Up Your Casino Profile'}
+                </h2>
+                {user && (
+                  <span
+                    className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                      cloudSyncStatus === 'synced'
+                        ? 'bg-emerald-500/20 text-emerald-300'
+                        : cloudSyncStatus === 'syncing'
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : 'bg-red-500/20 text-red-300'
+                    }`}
+                  >
+                    {cloudSyncStatus === 'synced'
+                      ? 'Synced'
+                      : cloudSyncStatus === 'syncing'
+                      ? 'Syncing...'
+                      : 'Sync Attention'}
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                {user
+                  ? `Signed in as ${user.email || user.displayName || 'Google Player'}.${
+                      lastSyncedAt
+                        ? ` Last saved ${new Date(lastSyncedAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}.`
+                        : ''
+                    }`
+                  : 'Sign in with Google to save your virtual coins, VIP level, and stats across devices, compete on the live leaderboard, and join cloud multiplayer tables.'}
+              </p>
+              {authError && <p className="text-xs text-red-400 font-medium">{authError}</p>}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {user ? (
+              <>
+                <button
+                  type="button"
+                  disabled={cloudSyncStatus === 'syncing'}
+                  onClick={() => {
+                    soundManager.playButtonClick();
+                    void syncProfileNow(profile);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${cloudSyncStatus === 'syncing' ? 'animate-spin' : ''}`}
+                  />
+                  <span>Sync Now</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={authLoading}
+                  onClick={() => {
+                    soundManager.playButtonClick();
+                    void signOutUser();
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-red-950/60 hover:bg-red-900/70 border border-red-800/60 text-red-300 text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={() => {
+                  soundManager.playButtonClick();
+                  void signInWithGoogle();
+                }}
+                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-serif font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 flex items-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
+              >
+                <LogIn className="w-4 h-4" />
+                <span>{authLoading ? 'Connecting...' : 'Sign in with Google'}</span>
+              </button>
+            )}
           </div>
         </div>
 
