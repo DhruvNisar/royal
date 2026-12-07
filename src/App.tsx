@@ -14,6 +14,7 @@ import { MobileBottomNav } from './components/common/MobileBottomNav';
 import { SettingsModal } from './components/common/SettingsModal';
 import { RulesModal } from './components/common/RulesModal';
 import { FirebaseSetupModal } from './components/common/FirebaseSetupModal';
+import { AuthModal, AuthModalMode } from './components/common/AuthModal';
 
 // Pages
 import { Lobby } from './pages/Lobby';
@@ -59,7 +60,14 @@ export default function App() {
   const [isRulesOpen, setIsRulesOpen] = useState<boolean>(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isFirebaseOpen, setIsFirebaseOpen] = useState<boolean>(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
+  const [authModalMode, setAuthModalMode] = useState<AuthModalMode>('signin');
   const [isSplashActive, setIsSplashActive] = useState<boolean>(true);
+
+  const handleOpenAuthModal = useCallback((mode: AuthModalMode = 'signin') => {
+    setAuthModalMode(mode);
+    setIsAuthModalOpen(true);
+  }, []);
 
   const currentView = navState.currentView;
   const pendingScrollRestoreRef = useRef<number | null>(null);
@@ -192,6 +200,7 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         onOpenDailyReward={() => handleNavigate('wallet', true)}
         canClaimDailyReward={canClaimReward}
+        onOpenAuthModal={() => handleOpenAuthModal('signin')}
       />
 
       {/* Main Content Router */}
@@ -223,15 +232,25 @@ export default function App() {
         )}
 
         {currentView === 'profile' && (
-          <ProfilePage profile={profile} onUpdateProfile={refreshProfile} />
+          <ProfilePage
+            profile={profile}
+            onUpdateProfile={refreshProfile}
+            onOpenAuthModal={handleOpenAuthModal}
+          />
         )}
 
-        {currentView === 'leaderboard' && <LeaderboardPage profile={profile} />}
+        {currentView === 'leaderboard' && (
+          <LeaderboardPage
+            profile={profile}
+            onOpenAuthModal={() => handleOpenAuthModal('signin')}
+          />
+        )}
 
         {currentView === 'multiplayer' && (
           <MultiplayerPage
             profile={profile}
             onOpenFirebaseGuide={() => setIsFirebaseOpen(true)}
+            onOpenAuthModal={() => handleOpenAuthModal('signin')}
             onBackToLobby={() => handleNavigate('lobby', true)}
           />
         )}
@@ -493,6 +512,16 @@ export default function App() {
       <FirebaseSetupModal
         isOpen={isFirebaseOpen}
         onClose={() => setIsFirebaseOpen(false)}
+        onOpenAuthModal={() => {
+          setIsFirebaseOpen(false);
+          handleOpenAuthModal('signin');
+        }}
+      />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        initialMode={authModalMode}
+        onClose={() => setIsAuthModalOpen(false)}
       />
     </div>
   );

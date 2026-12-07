@@ -119,15 +119,42 @@ export function resetCloudSyncCache() {
   lastSyncedFingerprint = null;
 }
 
+export interface BootstrapProfileOptions {
+  displayName?: string | null;
+  email?: string | null;
+  isAnonymous?: boolean;
+}
+
+function deriveDefaultUsername(
+  uid: string,
+  options?: BootstrapProfileOptions
+): string {
+  if (options?.displayName && options.displayName.trim()) {
+    return sanitizeUsername(options.displayName, 'RoyalPlayer');
+  }
+  if (options?.email && options.email.includes('@')) {
+    const localPart = options.email.split('@')[0];
+    return sanitizeUsername(localPart, 'RoyalPlayer');
+  }
+  if (options?.isAnonymous) {
+    return sanitizeUsername(`Guest_${uid.slice(0, 6).toUpperCase()}`, 'RoyalGuest');
+  }
+  return 'RoyalHighRoller';
+}
+
 /**
- * On Google sign-in, reads /users/{uid}.
- * - If found, returns the cloud-hydrated UserProfile.
- * - If not found, atomically creates /users/{uid} and /leaderboard/{uid} in a single writeBatch.
+ * On sign-in (Google, Email/Password, or Anonymous Guest), reads /users/{uid}.
+ * - If found, returns the cloud-hydrated UserProfile for that exact UID.
+ * - If not found:
+ *   - If localProfile has never been bound to another Firebase UID ('royal_player_*'),
+ *     preserves the user's existing local coins/stats so existing player data is not reset.
+ *   - If localProfile belongs to a DIFFERENT Firebase UID (e.g. switching from Guest to
+ *     a new Email/Google account), starts a clean profile for the new UID without auto-merging.
  */
 export async function hydrateOrBootstrapUserProfile(
   uid: string,
   localProfile: UserProfile,
-  googleDisplayName?: string | null
+  options?: BootstrapProfileOptions
 ): Promise<UserProfile> {
   const userPath = `users/${uid}`;
   const userRef = doc(db, 'users', uid);
@@ -164,19 +191,39 @@ export async function hydrateOrBootstrapUserProfile(
     return hydrated;
   }
 
-  // First-time cloud bootstrap: use local progress + optional Google display name if still default
-  const initialUsername =
-    localProfile.username === 'RoyalHighRoller' && googleDisplayName
-      ? sanitizeUsername(googleDisplayName, 'RoyalHighRoller')
-      : sanitizeUsername(localProfile.username);
+  const isUnclaimedLocalProfile = localProfile.id.startsWith('royal_player_');
+  const shouldCarryLocalProgress = isUnclaimedLocalProfile || localProfile.id === uid;
+  const fallbackName = deriveDefaultUsername(uid, options);
 
-  const seedProfile: UserProfile = {
-    ...localProfile,
-    id: uid,
-    username: initialUsername,
-    avatar: sanitizeAvatar(localProfile.avatar),
-  };
+  const initialUsername = shouldCarryLocalProgress
+    ? localProfile.username === 'RoyalHighRoller'
+      ? fallbackName
+      : sanitizeUsername(localProfile.username, fallbackName)
+    : fallbackName;
+
+  const seedProfile: UserProfile = shouldCarryLocalProgress
+    ? {
+        ...localProfile,
+        id: uid,
+        username: initialUsername,
+        avatar: sanitizeAvatar(localProfile.avatar),
+      }
+    : {
+        id: uid,
+        username: initialUsername,
+        avatar: options?.isAnonymous ? 'spade' : 'crown',
+        level: 1,
+        xp: 0,
+        coins: 10000,
+        totalWon: 0,
+        totalWagered: 0,
+        gamesPlayed: 0,
+        gamesWon: 0,
+        createdAt: Date.now(),
+      };
+
   const m = normalizeProfileMetrics(seedProfile);
+  const isPublicLeaderboard = !options?.isAnonymous;
 
   const leaderboardRef = doc(db, 'leaderboard', uid);
   const batch = writeBatch(db);
@@ -204,7 +251,7 @@ export async function hydrateOrBootstrapUserProfile(
     totalWon: m.totalWon,
     gamesPlayed: m.gamesPlayed,
     gamesWon: m.gamesWon,
-    isPublic: true,
+    isPublic: isPublicLeaderboard,
     updatedAt: serverTimestamp(),
   });
 
@@ -222,13 +269,14 @@ export async function hydrateOrBootstrapUserProfile(
 }
 
 /**
- * Syncs updated profile & public leaderboard metrics to Firestore.
+ * Syncs updated profile & leaderboard metrics to Firestore.
  * Skips no-op writes using an in-memory fingerprint.
  */
 export async function syncProfileToCloud(
   uid: string,
   profile: UserProfile,
-  force = false
+  force = false,
+  isAnonymous = false
 ): Promise<boolean> {
   const fp = fingerprintProfile(uid, profile);
   if (!force && lastSyncedFingerprint === fp) {
@@ -269,7 +317,7 @@ export async function syncProfileToCloud(
         totalWon: m.totalWon,
         gamesPlayed: m.gamesPlayed,
         gamesWon: m.gamesWon,
-        isPublic: true,
+        isPublic: !isAnonymous,
         updatedAt: serverTimestamp(),
       },
       { merge: false }

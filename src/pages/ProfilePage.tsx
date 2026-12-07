@@ -4,6 +4,7 @@ import { storageManager } from '../services/storage';
 import { soundManager } from '../services/sound';
 import { CoinCelebration } from '../components/common/CoinCelebration';
 import { useFirebase } from '../contexts/FirebaseContext';
+import { AuthModalMode } from '../components/common/AuthModal';
 import {
   CheckCircle2,
   Edit2,
@@ -12,11 +13,14 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  UserCheck,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface ProfilePageProps {
   profile: UserProfile;
   onUpdateProfile: () => void;
+  onOpenAuthModal: (mode?: AuthModalMode) => void;
 }
 
 const AVATAR_OPTIONS = [
@@ -28,14 +32,19 @@ const AVATAR_OPTIONS = [
   { id: 'fire', label: 'Flame', icon: '🔥' },
 ];
 
-export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfile }) => {
+export const ProfilePage: React.FC<ProfilePageProps> = ({
+  profile,
+  onUpdateProfile,
+  onOpenAuthModal,
+}) => {
   const {
     user,
+    authMethod,
+    isGuest,
     authLoading,
     authError,
     cloudSyncStatus,
     lastSyncedAt,
-    signInWithGoogle,
     signOutUser,
     syncProfileNow,
   } = useFirebase();
@@ -195,33 +204,45 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfi
         </div>
 
         {/* Cloud Account & Cross-Device Save Card */}
-        <div className="bg-[#12141c] border border-amber-500/25 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="bg-[#12141c] border border-amber-500/25 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div
               className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border ${
                 user
-                  ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-400'
+                  ? isGuest
+                    ? 'bg-amber-950/50 border-amber-500/40 text-amber-400'
+                    : 'bg-emerald-950/50 border-emerald-500/40 text-emerald-400'
                   : 'bg-amber-500/15 border-amber-500/35 text-amber-400'
               }`}
             >
-              <Cloud className="w-5 h-5" />
+              {isGuest ? <UserCheck className="w-5 h-5" /> : <Cloud className="w-5 h-5" />}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="font-serif font-bold text-base text-slate-100">
-                  {user ? 'Google Cloud Save Connected' : 'Back Up Your Casino Profile'}
+                  {!user
+                    ? 'Sign In or Play as Guest'
+                    : isGuest
+                    ? 'Guest Session Active'
+                    : authMethod === 'google'
+                    ? 'Google Cloud Account Connected'
+                    : 'Email Account Connected'}
                 </h2>
                 {user && (
                   <span
                     className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                      cloudSyncStatus === 'synced'
+                      isGuest
+                        ? 'bg-amber-500/20 text-amber-300'
+                        : cloudSyncStatus === 'synced'
                         ? 'bg-emerald-500/20 text-emerald-300'
                         : cloudSyncStatus === 'syncing'
                         ? 'bg-amber-500/20 text-amber-300'
                         : 'bg-red-500/20 text-red-300'
                     }`}
                   >
-                    {cloudSyncStatus === 'synced'
+                    {isGuest
+                      ? 'Temporary Guest'
+                      : cloudSyncStatus === 'synced'
                       ? 'Synced'
                       : cloudSyncStatus === 'syncing'
                       ? 'Syncing...'
@@ -230,24 +251,55 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfi
                 )}
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                {user
-                  ? `Signed in as ${user.email || user.displayName || 'Google Player'}.${
+                {!user
+                  ? 'Sign in with Google, Email & Password, or enter as an anonymous Guest to save your virtual coins, join live cloud multiplayer tables, and track stats.'
+                  : isGuest
+                  ? `Session Player ID: ${user.uid.slice(0, 12)}... Your guest session persists across page refreshes.${
+                      lastSyncedAt
+                        ? ` Last synced ${new Date(lastSyncedAt).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}.`
+                        : ''
+                    }`
+                  : `Signed in as ${user.email || user.displayName || 'Royal Player'}.${
                       lastSyncedAt
                         ? ` Last saved ${new Date(lastSyncedAt).toLocaleTimeString([], {
                             hour: '2-digit',
                             minute: '2-digit',
                           })}.`
                         : ''
-                    }`
-                  : 'Sign in with Google to save your virtual coins, VIP level, and stats across devices, compete on the live leaderboard, and join cloud multiplayer tables.'}
+                    }`}
               </p>
+              {isGuest && (
+                <div className="flex items-start gap-1.5 text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-500/25 rounded-lg px-2.5 py-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-400" />
+                  <span>
+                    Guest progress may be temporary if you sign out or clear browser storage. Create a permanent account to preserve your progress across devices.
+                  </span>
+                </div>
+              )}
               {authError && <p className="text-xs text-red-400 font-medium">{authError}</p>}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {user ? (
               <>
+                {isGuest && (
+                  <button
+                    type="button"
+                    disabled={authLoading}
+                    onClick={() => {
+                      soundManager.playButtonClick();
+                      onOpenAuthModal('register');
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                  >
+                    <LogIn className="w-3.5 h-3.5" />
+                    <span>Sign In / Create Account</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={cloudSyncStatus === 'syncing'}
@@ -281,12 +333,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ profile, onUpdateProfi
                 disabled={authLoading}
                 onClick={() => {
                   soundManager.playButtonClick();
-                  void signInWithGoogle();
+                  onOpenAuthModal('signin');
                 }}
                 className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-slate-950 font-serif font-black text-xs uppercase tracking-wider shadow-lg shadow-amber-500/20 flex items-center gap-2 transition-transform active:scale-95 disabled:opacity-60"
               >
                 <LogIn className="w-4 h-4" />
-                <span>{authLoading ? 'Connecting...' : 'Sign in with Google'}</span>
+                <span>{authLoading ? 'Connecting...' : 'Sign In / Create Account'}</span>
               </button>
             )}
           </div>

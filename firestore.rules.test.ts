@@ -15,7 +15,7 @@ const VALID_AVATARS = new Set(['crown', 'lion', 'diamond', 'spade', 'star', 'fir
 
 interface MockAuth {
   uid: string;
-  emailVerified: boolean;
+  provider: 'google' | 'password' | 'anonymous';
 }
 
 function evaluateUserProfileWrite(
@@ -24,7 +24,7 @@ function evaluateUserProfileWrite(
   incoming: Record<string, unknown>,
   existing?: Record<string, unknown>
 ): 'ALLOW' | 'PERMISSION_DENIED' {
-  if (!auth || !auth.emailVerified) return 'PERMISSION_DENIED';
+  if (!auth || !auth.uid) return 'PERMISSION_DENIED';
   if (!ID_REGEX.test(userId) || userId.length > 128) return 'PERMISSION_DENIED';
   if (auth.uid !== userId) return 'PERMISSION_DENIED';
 
@@ -57,7 +57,7 @@ function evaluateUserProfileWrite(
 // Structural checks on production firestore.rules & firebase-blueprint.json
 assert.ok(rulesText.includes("rules_version = '2';"));
 assert.ok(rulesText.includes('match /{document=**} {\n      allow read, write: if false;\n    }'));
-assert.ok(rulesText.includes('request.auth.token.email_verified == true'));
+assert.ok(rulesText.includes('request.auth != null && request.auth.uid is string'));
 for (const path of Object.keys(blueprint.firestore)) {
   const segment = path.split('/').filter(Boolean).pop()!;
   assert.ok(rulesText.includes(segment), `firestore.rules must cover blueprint path ${path}`);
@@ -78,36 +78,44 @@ const validProfile = {
   updatedAt: SERVER_TIME,
 };
 
-// Valid create must ALLOW
+// Valid creates must ALLOW for Google, Email/Password, and Anonymous UID owners
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', emailVerified: true }, 'user_alice', validProfile),
+  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', validProfile),
+  'ALLOW'
+);
+assert.equal(
+  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', validProfile),
+  'ALLOW'
+);
+assert.equal(
+  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'anonymous' }, 'user_alice', validProfile),
   'ALLOW'
 );
 
 // Dirty Dozen #1: Identity Spoofing -> PERMISSION_DENIED
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'attacker_bob', emailVerified: true }, 'user_alice', validProfile),
+  evaluateUserProfileWrite({ uid: 'attacker_bob', provider: 'google' }, 'user_alice', validProfile),
   'PERMISSION_DENIED'
 );
 
 // Dirty Dozen #2: Shadow Field Injection (isAdmin: true) -> PERMISSION_DENIED
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', emailVerified: true }, 'user_alice', {
+  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'password' }, 'user_alice', {
     ...validProfile,
     isAdmin: true,
   }),
   'PERMISSION_DENIED'
 );
 
-// Dirty Dozen #3: Unverified Email Bypass -> PERMISSION_DENIED
+// Dirty Dozen #3: Unauthenticated Write Bypass -> PERMISSION_DENIED
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', emailVerified: false }, 'user_alice', validProfile),
+  evaluateUserProfileWrite(null, 'user_alice', validProfile),
   'PERMISSION_DENIED'
 );
 
 // Dirty Dozen #4: Client Timestamp Forgery -> PERMISSION_DENIED
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'user_alice', emailVerified: true }, 'user_alice', {
+  evaluateUserProfileWrite({ uid: 'user_alice', provider: 'google' }, 'user_alice', {
     ...validProfile,
     createdAt: '2020-01-01T00:00:00Z',
   }),
@@ -117,7 +125,7 @@ assert.equal(
 // Dirty Dozen #5: Immutable Field Tampering on Update -> PERMISSION_DENIED
 assert.equal(
   evaluateUserProfileWrite(
-    { uid: 'user_alice', emailVerified: true },
+    { uid: 'user_alice', provider: 'google' },
     'user_alice',
     { ...validProfile, createdAt: 'FORGED' },
     validProfile
@@ -128,7 +136,7 @@ assert.equal(
 // Dirty Dozen #6: Value Poisoning (Oversized username > 24 chars) -> PERMISSION_DENIED
 assert.equal(
   evaluateUserProfileWrite(
-    { uid: 'user_alice', emailVerified: true },
+    { uid: 'user_alice', provider: 'anonymous' },
     'user_alice',
     { ...validProfile, username: 'A'.repeat(500) },
     validProfile
@@ -138,7 +146,7 @@ assert.equal(
 
 // Dirty Dozen #7: ID Poisoning Attack -> PERMISSION_DENIED
 assert.equal(
-  evaluateUserProfileWrite({ uid: 'invalid$$$id', emailVerified: true }, 'invalid$$$id', {
+  evaluateUserProfileWrite({ uid: 'invalid$$$id', provider: 'password' }, 'invalid$$$id', {
     ...validProfile,
     uid: 'invalid$$$id',
   }),

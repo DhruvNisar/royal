@@ -7,14 +7,27 @@ import { FIREBASE_PROJECT_ID } from '../../firebase';
 interface FirebaseSetupModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpenAuthModal: () => void;
 }
 
-export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, onClose }) => {
-  const { user, authLoading, signInWithGoogle } = useFirebase();
+export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({
+  isOpen,
+  onClose,
+  onOpenAuthModal,
+}) => {
+  const { user, authMethod, isGuest, authLoading } = useFirebase();
 
   if (!isOpen) return null;
 
-  const isCloudActive = Boolean(user && user.emailVerified);
+  const isCloudActive = Boolean(user);
+
+  const authSummary = !user
+    ? 'Not signed in (Local Browser Only)'
+    : isGuest
+    ? `Guest Session (Temporary · UID ${user.uid.slice(0, 10)}...)`
+    : authMethod === 'google'
+    ? `Google Account (${user.email || user.displayName})`
+    : `Email & Password (${user.email || user.uid.slice(0, 10)})`;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-200">
@@ -53,13 +66,17 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
             <div>
               <div className="font-bold text-sm">
                 {isCloudActive
-                  ? 'Active Mode: Firebase Cloud Realtime Sync'
-                  : 'Active Mode: Local Multi-Tab Sync (Guest)'}
+                  ? isGuest
+                    ? 'Active Mode: Firebase Cloud Sync (Temporary Guest)'
+                    : 'Active Mode: Firebase Cloud Realtime Sync'
+                  : 'Active Mode: Local Multi-Tab Sync'}
               </div>
               <div className="text-xs opacity-85 mt-0.5">
                 {isCloudActive
-                  ? 'Your profile, bankroll, public leaderboard rank, and multiplayer rooms are synchronized in real time via Cloud Firestore.'
-                  : 'Sign in with Google to unlock cross-device cloud multiplayer rooms, live global leaderboard rankings, and automatic bankroll cloud backup.'}
+                  ? isGuest
+                    ? 'You are connected with a unique Firebase Guest UID. Multiplayer rooms and session progress sync in real time, though guest progress may be temporary.'
+                    : 'Your profile, bankroll, public leaderboard rank, and multiplayer rooms are synchronized in real time via Cloud Firestore.'
+                  : 'Sign in with Google, Email & Password, or Play as Guest to unlock cross-device cloud multiplayer rooms and Cloud Firestore sync.'}
               </div>
             </div>
           </div>
@@ -71,8 +88,8 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
             <p>
               Create a room and share its 6-character code (for example{' '}
               <code className="bg-slate-800 px-1.5 py-0.5 rounded text-amber-300">ACE777</code>) with
-              friends. Signed-in players sync live across any device through Cloud Firestore; guest
-              sessions continue to work across tabs on the same browser.
+              friends. Signed-in players (Google, Email/Password, or Firebase Guest) sync live across
+              devices through Cloud Firestore.
             </p>
           </div>
 
@@ -87,28 +104,25 @@ export const FirebaseSetupModal: React.FC<FirebaseSetupModalProps> = ({ isOpen, 
                 <code className="text-amber-300 font-mono">{FIREBASE_PROJECT_ID}</code>
               </div>
               <div>
-                Authentication:{' '}
-                <span className="text-slate-200">
-                  {isCloudActive ? `Signed in as ${user?.email || user?.displayName}` : 'Not signed in (Guest)'}
-                </span>
+                Authentication: <span className="text-slate-200">{authSummary}</span>
               </div>
             </div>
           </div>
         </div>
 
         <div className="pt-2 flex items-center justify-end gap-2">
-          {!isCloudActive && (
+          {(!isCloudActive || isGuest) && (
             <button
               type="button"
               disabled={authLoading}
               onClick={() => {
                 soundManager.playButtonClick();
-                void signInWithGoogle();
+                onOpenAuthModal();
               }}
               className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-1.5 transition-colors disabled:opacity-60"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>{authLoading ? 'Signing In...' : 'Sign in with Google'}</span>
+              <span>{isGuest ? 'Sign In / Create Account' : 'Sign In Options'}</span>
             </button>
           )}
           <button

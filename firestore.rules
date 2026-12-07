@@ -13,15 +13,17 @@ service cloud.firestore {
     // PHASE 3: HARDENED GLOBAL PRIMITIVES
     // =========================================================================
     function isSignedIn() {
-      return request.auth != null;
+      return request.auth != null && request.auth.uid is string && request.auth.uid.size() >= 1;
     }
 
+    // Supports Google Sign-In, Email/Password, and Firebase Anonymous Guest sessions
+    // (all write permissions remain strictly scoped to request.auth.uid ownership).
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn();
     }
 
     function isOwner(userId) {
-      return isVerifiedUser() && request.auth.uid == userId;
+      return isSignedIn() && request.auth.uid == userId;
     }
 
     function isValidId(id) {

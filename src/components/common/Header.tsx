@@ -1,5 +1,5 @@
 import React from 'react';
-import { Volume2, VolumeX, Settings, Gift, LogIn, Cloud } from 'lucide-react';
+import { Volume2, VolumeX, Settings, Gift, LogIn, Cloud, UserCheck } from 'lucide-react';
 import { UserProfile, SoundSettings } from '../../types';
 import { soundManager } from '../../services/sound';
 import { useFirebase } from '../../contexts/FirebaseContext';
@@ -12,6 +12,7 @@ interface HeaderProps {
   onOpenSettings: () => void;
   onOpenDailyReward: () => void;
   canClaimDailyReward: boolean;
+  onOpenAuthModal: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -22,8 +23,9 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenSettings,
   onOpenDailyReward,
   canClaimDailyReward,
+  onOpenAuthModal,
 }) => {
-  const { user, authLoading, signInWithGoogle } = useFirebase();
+  const { user, isGuest, authLoading } = useFirebase();
 
   const toggleSound = () => {
     const next = !soundSettings.sfxEnabled;
@@ -160,7 +162,7 @@ export const Header: React.FC<HeaderProps> = ({
             </div>
           </div>
 
-          {/* Google Cloud Sign-In / Profile Shortcut */}
+          {/* Auth Sign-In / Account Status Shortcut */}
           {user ? (
             <button
               type="button"
@@ -168,13 +170,25 @@ export const Header: React.FC<HeaderProps> = ({
                 soundManager.playButtonClick();
                 onNavigate('profile');
               }}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 transition-colors"
-              title={`Cloud synced as ${user.displayName || user.email || profile.username}`}
-              aria-label="Cloud Account Profile"
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border transition-colors ${
+                isGuest
+                  ? 'bg-amber-950/50 hover:bg-amber-900/50 border-amber-500/40 text-amber-300'
+                  : 'bg-emerald-950/60 hover:bg-emerald-900/60 border-emerald-500/40 text-emerald-300'
+              }`}
+              title={
+                isGuest
+                  ? `Temporary Guest Session (${user.uid.slice(0, 8)}...) — Open Profile`
+                  : `Cloud synced as ${user.displayName || user.email || profile.username}`
+              }
+              aria-label={isGuest ? 'Guest Session Profile' : 'Cloud Account Profile'}
             >
-              <Cloud className="w-4 h-4 shrink-0" />
+              {isGuest ? (
+                <UserCheck className="w-4 h-4 shrink-0" />
+              ) : (
+                <Cloud className="w-4 h-4 shrink-0" />
+              )}
               <span className="hidden lg:inline text-xs font-semibold max-w-[96px] truncate">
-                {profile.username}
+                {isGuest ? 'Guest' : profile.username}
               </span>
             </button>
           ) : (
@@ -183,11 +197,11 @@ export const Header: React.FC<HeaderProps> = ({
               disabled={authLoading}
               onClick={() => {
                 soundManager.playButtonClick();
-                void signInWithGoogle();
+                onOpenAuthModal();
               }}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 transition-colors disabled:opacity-60"
-              title="Sign in with Google for Cloud Save & Multiplayer"
-              aria-label="Sign in with Google"
+              title="Sign In with Google, Email, or Play as Guest"
+              aria-label="Sign In"
             >
               <LogIn className="w-4 h-4 shrink-0" />
               <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">

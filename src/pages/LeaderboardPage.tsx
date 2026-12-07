@@ -7,6 +7,7 @@ import { Trophy, Cloud, RefreshCw, LogIn } from 'lucide-react';
 
 interface LeaderboardPageProps {
   profile: UserProfile;
+  onOpenAuthModal: () => void;
 }
 
 interface LeaderboardEntry {
@@ -47,14 +48,17 @@ function levelToTier(level: number): string {
   return 'Bronze VIP';
 }
 
-export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => {
-  const { user, authReady, authLoading, signInWithGoogle } = useFirebase();
+export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
+  profile,
+  onOpenAuthModal,
+}) => {
+  const { user, isGuest, authReady, authLoading } = useFirebase();
   const [timeframe, setTimeframe] = useState<'daily' | 'weekly' | 'allTime'>('weekly');
   const [cloudEntries, setCloudEntries] = useState<CloudLeaderboardRecord[]>([]);
   const [loadingCloud, setLoadingCloud] = useState<boolean>(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
 
-  const isCloudAuthenticated = Boolean(authReady && user && user.emailVerified);
+  const isCloudAuthenticated = Boolean(authReady && user);
 
   const loadCloudLeaderboard = useCallback(async () => {
     if (!isCloudAuthenticated) return;
@@ -185,13 +189,15 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
           </div>
         </div>
 
-        {/* Guest Cloud Leaderboard Banner */}
-        {!isCloudAuthenticated && (
+        {/* Guest / Signed-Out Cloud Leaderboard Banner */}
+        {(!isCloudAuthenticated || isGuest) && (
           <div className="bg-[#12141c] border border-amber-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <Cloud className="w-5 h-5 text-amber-400 shrink-0" />
               <div className="text-xs text-slate-300">
-                Sign in with Google to publish your rank to the live global cloud leaderboard and compete with verified players.
+                {isGuest
+                  ? 'Guest sessions can view live cloud rankings, but only registered Google or Email accounts publish publicly to the leaderboard.'
+                  : 'Sign in with Google, Email & Password, or Play as Guest to access the live global cloud leaderboard.'}
               </div>
             </div>
             <button
@@ -199,12 +205,12 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({ profile }) => 
               disabled={authLoading}
               onClick={() => {
                 soundManager.playButtonClick();
-                void signInWithGoogle();
+                onOpenAuthModal();
               }}
               className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 self-start sm:self-auto shrink-0 transition-colors disabled:opacity-60"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>{authLoading ? 'Signing in...' : 'Sign in with Google'}</span>
+              <span>{authLoading ? 'Signing in...' : isGuest ? 'Create Account / Sign In' : 'Sign In'}</span>
             </button>
           </div>
         )}

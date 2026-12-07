@@ -30,16 +30,18 @@ import {
 interface MultiplayerPageProps {
   profile: UserProfile;
   onOpenFirebaseGuide: () => void;
+  onOpenAuthModal: () => void;
   onBackToLobby: () => void;
 }
 
 export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
   profile,
   onOpenFirebaseGuide,
+  onOpenAuthModal,
   onBackToLobby,
 }) => {
-  const { user, authReady, authLoading, signInWithGoogle } = useFirebase();
-  const isCloudMode = Boolean(authReady && user && user.emailVerified);
+  const { user, authReady, authLoading } = useFirebase();
+  const isCloudMode = Boolean(authReady && user);
   const currentPlayerId = isCloudMode && user ? user.uid : profile.id;
 
   const [activeRoom, setActiveRoom] = useState<MultiplayerRoom | null>(null);
@@ -382,7 +384,7 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
               <p className="text-xs text-slate-400 mt-0.5">
                 {isCloudMode
                   ? 'Connected to Cloud Firestore — create or join rooms in real time across any device!'
-                  : 'Local multi-tab mode active. Sign in with Google for cross-device cloud multiplayer!'}
+                  : 'Local multi-tab mode active. Sign in with Google, Email, or Play as Guest for cloud multiplayer!'}
               </p>
             </div>
           </div>
@@ -394,12 +396,12 @@ export const MultiplayerPage: React.FC<MultiplayerPageProps> = ({
                 disabled={authLoading}
                 onClick={() => {
                   soundManager.playButtonClick();
-                  void signInWithGoogle();
+                  onOpenAuthModal();
                 }}
                 className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
               >
                 <LogIn className="w-4 h-4" />
-                <span>{authLoading ? 'Signing in...' : 'Enable Cloud Sync'}</span>
+                <span>{authLoading ? 'Signing in...' : 'Sign In for Cloud Sync'}</span>
               </button>
             )}
             <button
