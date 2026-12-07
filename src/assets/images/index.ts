@@ -17,6 +17,7 @@ import gameCoinPusherArcadeImg from './game_coin_pusher_arcade_1795602799118.jpg
 import gameScratchCardsGoldImg from './game_scratch_cards_gold_1796402348777.jpg';
 import gameTowerClimberSpireImg from './game_tower_climber_spire_1796402346002.jpg';
 import gameBlindAuctionHallImg from './game_blind_auction_hall_1796402348822.jpg';
+import gameMarbleGrandPrixImg from './game_marble_grand_prix_1796484704125.jpg';
 
 export {
   casinoHeroLoungeImg,
@@ -38,4 +39,5 @@ export {
   gameScratchCardsGoldImg,
   gameTowerClimberSpireImg,
   gameBlindAuctionHallImg,
+  gameMarbleGrandPrixImg,
 };

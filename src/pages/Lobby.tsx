@@ -22,6 +22,7 @@ import {
   gameScratchCardsGoldImg,
   gameTowerClimberSpireImg,
   gameBlindAuctionHallImg,
+  gameMarbleGrandPrixImg,
 } from '../assets/images';
 import {
   Sparkles,
@@ -244,6 +245,16 @@ export const Lobby: React.FC<LobbyProps> = ({
       image: gameBlindAuctionHallImg,
       badge: 'New VIP',
     },
+    {
+      id: 'marble_grand_prix' as GameId,
+      title: 'Royal Marble Grand Prix',
+      subtitle: '8 Marbles · 6 Circuits · Matter.js Physics',
+      category: 'Racing Casino',
+      minBet: '10 coins',
+      payout: 'Up to 120x Podium',
+      image: gameMarbleGrandPrixImg,
+      badge: 'New Physics',
+    },
   ];
 
   return (
@@ -356,7 +367,7 @@ export const Lobby: React.FC<LobbyProps> = ({
               }}
               className="text-xs font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1"
             >
-              <span>View All 20 Games</span>
+              <span>View All 21 Games</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>

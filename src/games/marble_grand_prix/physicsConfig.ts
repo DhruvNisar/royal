@@ -1,0 +1,223 @@
+import { MarbleId, MarbleProfileConfig } from '../../types';
+
+export const PHYSICS_CONFIG = {
+  /** Exact 60Hz fixed timestep in milliseconds */
+  FIXED_TIMESTEP_MS: 1000 / 60,
+  /** Clamp frame delta to prevent instability on tab-switch or lag spikes */
+  MAX_FRAME_DELTA_MS: 50,
+  /** Matter.js solver accuracy iterations */
+  POSITION_ITERATIONS: 10,
+  VELOCITY_ITERATIONS: 8,
+  CONSTRAINT_ITERATIONS: 4,
+  /** Marble physical baseline */
+  MARBLE_RADIUS: 13,
+  BASE_DENSITY: 0.0045,
+  GRAVITY_Y: 1.12,
+  MAX_SPEED: 23,
+  /** Gentle anti-stuck physical nudge parameters (never teleports) */
+  STUCK_SPEED_THRESHOLD: 0.28,
+  STUCK_TIMEOUT_MS: 2200,
+  STUCK_NUDGE_FORCE: 0.0065,
+  /** Max simulated race duration before void/cleanup safeguard */
+  MAX_RACE_DURATION_MS: 55000,
+  /** Grace period after 3rd marble finishes so trailing finishers settle cleanly */
+  POST_PODIUM_GRACE_MS: 8000,
+  /** Photo finish threshold between 1st and 2nd place */
+  PHOTO_FINISH_GAP_MS: 220,
+  /** Betting & house edge configuration */
+  HOUSE_EDGE: 0.05, // 95% payout efficiency
+  MIN_BET: 10,
+  MAX_BET: 5000,
+  QUICK_BETS: [50, 100, 250, 500, 1000] as const,
+  BETTING_COUNTDOWN_SEC: 15,
+  /** Surface material baselines */
+  SURFACES: {
+    standard: { friction: 0.025, restitution: 0.45 },
+    neon: { friction: 0.018, restitution: 0.52 },
+    ice: { friction: 0.0018, restitution: 0.35 },
+    lava_rock: { friction: 0.032, restitution: 0.55 },
+    space_metal: { friction: 0.016, restitution: 0.58 },
+    wood: { friction: 0.038, restitution: 0.42 },
+    candy_bouncy: { friction: 0.02, restitution: 1.04 },
+    candy_gloss: { friction: 0.005, restitution: 0.65 },
+  },
+} as const;
+
+export const MARBLE_IDS: readonly MarbleId[] = [
+  'ruby',
+  'sapphire',
+  'emerald',
+  'golden',
+  'diamond',
+  'onyx',
+  'amethyst',
+  'inferno',
+] as const;
+
+/**
+ * Eight distinctive, balanced marble identities.
+ * Physical parameter differences are subtle and genuine Matter.js properties —
+ * no marble is scripted to win or permanently overpowered.
+ */
+export const MARBLE_PROFILES: Record<MarbleId, MarbleProfileConfig> = {
+  ruby: {
+    id: 'ruby',
+    number: 1,
+    name: 'Ruby',
+    color: '#ef4444',
+    secondaryColor: '#fca5a5',
+    glowColor: 'rgba(239, 68, 68, 0.55)',
+    trailColor: 'rgba(239, 68, 68, 0.48)',
+    textColor: '#ffffff',
+    specialty: 'Quick Slope Drive',
+    physics: {
+      densityMultiplier: 0.98,
+      restitution: 0.54,
+      friction: 0.022,
+      frictionAir: 0.0046,
+      slopeAccelBonus: 1.03,
+      iceGripFactor: 1.0,
+    },
+    stats: { acceleration: 88, momentum: 78, traction: 82, bounceControl: 80 },
+  },
+  sapphire: {
+    id: 'sapphire',
+    number: 2,
+    name: 'Sapphire',
+    color: '#3b82f6',
+    secondaryColor: '#93c5fd',
+    glowColor: 'rgba(59, 130, 246, 0.55)',
+    trailColor: 'rgba(59, 130, 246, 0.48)',
+    textColor: '#ffffff',
+    specialty: 'Aero Velocity',
+    physics: {
+      densityMultiplier: 1.01,
+      restitution: 0.5,
+      friction: 0.02,
+      frictionAir: 0.0042,
+      slopeAccelBonus: 1.01,
+      iceGripFactor: 0.98,
+    },
+    stats: { acceleration: 82, momentum: 85, traction: 79, bounceControl: 84 },
+  },
+  emerald: {
+    id: 'emerald',
+    number: 3,
+    name: 'Emerald',
+    color: '#10b981',
+    secondaryColor: '#6ee7b7',
+    glowColor: 'rgba(16, 185, 129, 0.55)',
+    trailColor: 'rgba(16, 185, 129, 0.48)',
+    textColor: '#ffffff',
+    specialty: 'Ice & Rail Grip',
+    physics: {
+      densityMultiplier: 1.0,
+      restitution: 0.48,
+      friction: 0.026,
+      frictionAir: 0.0046,
+      slopeAccelBonus: 1.0,
+      iceGripFactor: 1.18,
+    },
+    stats: { acceleration: 80, momentum: 80, traction: 91, bounceControl: 86 },
+  },
+  golden: {
+    id: 'golden',
+    number: 4,
+    name: 'Golden',
+    color: '#f59e0b',
+    secondaryColor: '#fde68a',
+    glowColor: 'rgba(245, 158, 11, 0.6)',
+    trailColor: 'rgba(251, 191, 36, 0.5)',
+    textColor: '#0f172a',
+    specialty: 'Balanced Sovereign',
+    physics: {
+      densityMultiplier: 1.02,
+      restitution: 0.52,
+      friction: 0.021,
+      frictionAir: 0.0045,
+      slopeAccelBonus: 1.02,
+      iceGripFactor: 1.04,
+    },
+    stats: { acceleration: 84, momentum: 84, traction: 84, bounceControl: 84 },
+  },
+  diamond: {
+    id: 'diamond',
+    number: 5,
+    name: 'Diamond',
+    color: '#e2e8f0',
+    secondaryColor: '#ffffff',
+    glowColor: 'rgba(226, 232, 240, 0.65)',
+    trailColor: 'rgba(226, 232, 240, 0.5)',
+    textColor: '#0f172a',
+    specialty: 'Elastic Pinball',
+    physics: {
+      densityMultiplier: 0.96,
+      restitution: 0.62,
+      friction: 0.019,
+      frictionAir: 0.0044,
+      slopeAccelBonus: 1.01,
+      iceGripFactor: 0.96,
+    },
+    stats: { acceleration: 85, momentum: 75, traction: 78, bounceControl: 92 },
+  },
+  onyx: {
+    id: 'onyx',
+    number: 6,
+    name: 'Onyx',
+    color: '#1e293b',
+    secondaryColor: '#94a3b8',
+    glowColor: 'rgba(148, 163, 184, 0.5)',
+    trailColor: 'rgba(148, 163, 184, 0.42)',
+    textColor: '#f8fafc',
+    specialty: 'Heavy Momentum',
+    physics: {
+      densityMultiplier: 1.09,
+      restitution: 0.46,
+      friction: 0.023,
+      frictionAir: 0.0045,
+      slopeAccelBonus: 1.0,
+      iceGripFactor: 1.06,
+    },
+    stats: { acceleration: 76, momentum: 93, traction: 85, bounceControl: 82 },
+  },
+  amethyst: {
+    id: 'amethyst',
+    number: 7,
+    name: 'Amethyst',
+    color: '#a855f7',
+    secondaryColor: '#d8b4fe',
+    glowColor: 'rgba(168, 85, 247, 0.55)',
+    trailColor: 'rgba(168, 85, 247, 0.48)',
+    textColor: '#ffffff',
+    specialty: 'Low-Friction Glide',
+    physics: {
+      densityMultiplier: 0.99,
+      restitution: 0.53,
+      friction: 0.016,
+      frictionAir: 0.0043,
+      slopeAccelBonus: 1.01,
+      iceGripFactor: 0.95,
+    },
+    stats: { acceleration: 83, momentum: 81, traction: 80, bounceControl: 85 },
+  },
+  inferno: {
+    id: 'inferno',
+    number: 8,
+    name: 'Inferno',
+    color: '#f97316',
+    secondaryColor: '#fdba74',
+    glowColor: 'rgba(249, 115, 22, 0.6)',
+    trailColor: 'rgba(249, 115, 22, 0.52)',
+    textColor: '#ffffff',
+    specialty: 'Kinetic Ramp Burst',
+    physics: {
+      densityMultiplier: 1.01,
+      restitution: 0.57,
+      friction: 0.02,
+      frictionAir: 0.0044,
+      slopeAccelBonus: 1.03,
+      iceGripFactor: 0.99,
+    },
+    stats: { acceleration: 89, momentum: 82, traction: 79, bounceControl: 83 },
+  },
+};

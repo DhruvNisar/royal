@@ -22,6 +22,7 @@ import {
   gameScratchCardsGoldImg,
   gameTowerClimberSpireImg,
   gameBlindAuctionHallImg,
+  gameMarbleGrandPrixImg,
 } from '../assets/images';
 
 interface GamesListProps {
@@ -269,6 +270,17 @@ const ALL_GAMES: GameCardItem[] = [
     maxBet: 25000,
     rulesHighlight: '5 Mystery Boxes · 3 Modes · 4 AI Personalities · Escrow Refunds',
     image: gameBlindAuctionHallImg,
+  },
+  {
+    id: 'marble_grand_prix',
+    title: 'Royal Marble Grand Prix',
+    category: 'arcade',
+    categoryLabel: 'Racing Casino',
+    description: 'Real 60Hz Matter.js rigid-body physics racing! Back 1 of 8 balanced gemstone marbles or predict the Top 3 Podium across 6 physical circuits with simulation-calibrated odds.',
+    minBet: 10,
+    maxBet: 5000,
+    rulesHighlight: '8 Marbles · 6 Physics Tracks · Classic, Podium, Cup & Spectator',
+    image: gameMarbleGrandPrixImg,
   },
 ];
 
