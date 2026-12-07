@@ -44,7 +44,6 @@ import { CoinPusherGame } from './games/coin_pusher/CoinPusherGame';
 import { ScratchCardsGame } from './games/scratch_cards/ScratchCardsGame';
 import { TowerClimberGame } from './games/tower_climber/TowerClimberGame';
 import { BlindAuctionGame } from './games/blind_auction/BlindAuctionGame';
-import { MarbleGrandPrixGame } from './games/marble_grand_prix/MarbleGrandPrixGame';
 
 import { Sparkles, ArrowRight } from 'lucide-react';
 
@@ -447,13 +446,6 @@ export default function App() {
 
         {currentView === 'game_blind_auction' && (
           <BlindAuctionGame
-            onUpdateProfile={refreshProfile}
-            onBackToLobby={handleExitGame}
-          />
-        )}
-
-        {currentView === 'game_marble_grand_prix' && (
-          <MarbleGrandPrixGame
             onUpdateProfile={refreshProfile}
             onBackToLobby={handleExitGame}
           />

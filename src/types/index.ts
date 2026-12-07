@@ -11,7 +11,7 @@ export const CHIP_COLORS: Record<ChipDenomination, { bg: string; border: string;
   1000: { bg: '#854d0e', border: '#fde047', text: '#ffffff', stripe: '#fef08a' },  // Gold / Bronze
 };
 
-export type GameId = 'blackjack' | 'roulette' | 'poker' | 'baccarat' | 'dice' | 'slots' | 'teen_patti' | 'plinko' | 'crash' | 'mines' | 'keno' | 'hilo' | 'horse_racing' | 'bingo' | 'deal_no_deal' | 'treasure_trail' | 'coin_pusher' | 'scratch_cards' | 'tower_climber' | 'blind_auction' | 'marble_grand_prix';
+export type GameId = 'blackjack' | 'roulette' | 'poker' | 'baccarat' | 'dice' | 'slots' | 'teen_patti' | 'plinko' | 'crash' | 'mines' | 'keno' | 'hilo' | 'horse_racing' | 'bingo' | 'deal_no_deal' | 'treasure_trail' | 'coin_pusher' | 'scratch_cards' | 'tower_climber' | 'blind_auction';
 
 export type GameCategory = 'all' | 'cards' | 'table' | 'dice' | 'arcade' | 'multiplayer';
 
@@ -790,126 +790,6 @@ export interface AuctionStats {
   totalNetProfit: number;
   secondPlacePenalties: number;
   biggestPrize: number;
-}
-
-/* Royal Marble Grand Prix */
-export type MarbleId =
-  | 'ruby'
-  | 'sapphire'
-  | 'emerald'
-  | 'golden'
-  | 'diamond'
-  | 'onyx'
-  | 'amethyst'
-  | 'inferno';
-
-export type MarbleTrackId =
-  | 'neon_city'
-  | 'ice_mountain'
-  | 'lava_run'
-  | 'space_circuit'
-  | 'jungle_rush'
-  | 'candy_kingdom';
-
-export type MarbleGameMode = 'classic' | 'podium' | 'spectator' | 'tournament';
-
-export type MarbleRacePhase =
-  | 'lobby'
-  | 'betting_locked'
-  | 'countdown'
-  | 'racing'
-  | 'finished';
-
-export type MarbleCameraMode = 'auto' | 'leader' | 'selected' | 'overview';
-
-export type MarbleRacerStatus = 'racing' | 'finished' | 'eliminated';
-
-export interface MarbleProfileConfig {
-  id: MarbleId;
-  number: number; // 1..8
-  name: string;
-  color: string;
-  secondaryColor: string;
-  glowColor: string;
-  trailColor: string;
-  textColor: string;
-  specialty: string;
-  /** Physical rigid-body parameters (balanced, genuine Matter.js physics) */
-  physics: {
-    densityMultiplier: number; // affects mass/momentum
-    restitution: number; // bounciness
-    friction: number; // surface traction
-    frictionAir: number; // aerodynamic drag
-    slopeAccelBonus: number; // mild traction/rolling drive factor on slopes
-    iceGripFactor: number; // multiplier on low-friction ice surfaces
-  };
-  /** Display stat ratings (1..100 derived from physical profile) */
-  stats: {
-    acceleration: number;
-    momentum: number;
-    traction: number;
-    bounceControl: number;
-  };
-}
-
-export interface MarbleLiveStanding {
-  marbleId: MarbleId;
-  number: number;
-  name: string;
-  color: string;
-  position: number; // 1..8
-  previousPosition: number;
-  rankDelta: number; // positive = moved up, negative = dropped
-  checkpointIndex: number;
-  totalCheckpoints: number;
-  progressPct: number; // 0..100
-  status: MarbleRacerStatus;
-  finishTimeMs: number | null;
-  speed: number;
-}
-
-export interface MarbleOddsEntry {
-  marbleId: MarbleId;
-  winProbability: number;
-  fairOdds: number;
-  decimalOdds: number;
-  sampleSize: number;
-  confidenceMargin: number; // 95% normal half-width in percentage points
-}
-
-export interface MarbleRaceRecord {
-  raceId: string;
-  trackId: MarbleTrackId;
-  trackName: string;
-  mode: MarbleGameMode;
-  timestamp: number;
-  seed: string;
-  seedCommitment: string;
-  oddsSnapshot: Record<string, number>;
-  finishingOrder: MarbleId[];
-  finishingTimesMs: Record<string, number>;
-  eliminatedMarbles: MarbleId[];
-  selectedMarble: MarbleId | null;
-  podiumPicks?: [MarbleId, MarbleId, MarbleId];
-  betAmount: number;
-  acceptedOdds: number;
-  grossPayout: number;
-  netProfit: number;
-  settlementStatus: 'won' | 'lost' | 'void_refund' | 'spectator';
-  photoFinishGapMs: number | null;
-}
-
-export interface MarbleGrandPrixStats {
-  totalRaces: number;
-  totalWins: number;
-  winRate: number;
-  totalWagered: number;
-  totalGrossReturned: number;
-  netProfit: number;
-  biggestWin: number;
-  favoriteMarble: MarbleId | null;
-  favoriteTrack: MarbleTrackId | null;
-  photoFinishCount: number;
 }
 
 

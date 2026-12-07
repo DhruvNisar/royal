@@ -43,7 +43,6 @@ export const RulesModal: React.FC<RulesModalProps> = ({
     { id: 'scratch_cards', label: 'Scratch Cards' },
     { id: 'tower_climber', label: 'Tower Climber' },
     { id: 'blind_auction', label: 'Blind Auction' },
-    { id: 'marble_grand_prix', label: 'Marble Grand Prix' },
   ];
 
   return (
@@ -657,34 +656,6 @@ export const RulesModal: React.FC<RulesModalProps> = ({
                     <li>• AI opponents never peek at your sealed bid or the hidden prize inside the box</li>
                     <li>• Sealed bids are escrowed cleanly and refunded automatically if outbid (except 2nd-Place Penalty)</li>
                     <li>• 5 Mystery Box tiers: Bronze, Silver, Gold, Diamond, and Royal Jackpot (up to 25,000 coins)</li>
-                  </ul>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {selectedGame === 'marble_grand_prix' && (
-            <div className="space-y-4">
-              <h3 className="font-serif font-bold text-amber-300 text-base">Royal Marble Grand Prix – Real Rigid-Body Physics Racing</h3>
-              <p>
-                Eight distinct gemstone marbles (#1 Ruby through #8 Inferno) race down 6 physical circuits powered by a deterministic 60Hz Matter.js rigid-body physics engine — no scripted winners or fake animations.
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <div className="font-semibold text-amber-400 mb-1">Modes, Betting &amp; Settlement</div>
-                  <ul className="space-y-1 text-xs">
-                    <li>• <span className="text-amber-300 font-bold">Classic Race:</span> Pick 1 winning marble (10–5,000 coins). Gross Payout = <span className="font-mono text-slate-200">round(Stake × Locked Odds)</span>.</li>
-                    <li>• <span className="text-emerald-300 font-bold">Podium Challenge:</span> Predict 3 distinct marbles for 1st, 2nd &amp; 3rd (Trifecta, Top-3 Box, Exacta &amp; 1st Bonus).</li>
-                    <li>• <span className="text-sky-300 font-bold">Grand Prix Cup &amp; Spectator:</span> 3-race points series or free live physics viewing.</li>
-                    <li>• <span className="text-rose-300 font-bold">Void Protection:</span> If no marble crosses the finish line, 100% of your stake is refunded.</li>
-                  </ul>
-                </div>
-                <div className="p-3 rounded-xl bg-slate-900/80 border border-slate-800">
-                  <div className="font-semibold text-amber-400 mb-1">Calibrated Odds, Physics &amp; Fairness</div>
-                  <ul className="space-y-1 text-xs">
-                    <li>• Decimal odds are calibrated from real headless Matter.js simulations per track with a 5% house edge (<span className="font-mono text-slate-200">0.95 / p</span>).</li>
-                    <li>• Obstacles include rotators, moving gates, boost pads, real Space Circuit gravity zones, and elimination pits.</li>
-                    <li>• A local seed commitment is shown pre-race and the raw seed is revealed post-race (client-side simulation, virtual coins only).</li>
                   </ul>
                 </div>
               </div>

@@ -450,26 +450,6 @@ const INITIAL_ACHIEVEMENTS: Achievement[] = [
     target: 1,
     completed: false,
   },
-  {
-    id: 'marble_first_win',
-    title: 'Grand Prix Champion',
-    description: 'Back a winning marble in Royal Marble Grand Prix',
-    rewardCoins: 750,
-    iconName: 'Trophy',
-    progress: 0,
-    target: 1,
-    completed: false,
-  },
-  {
-    id: 'marble_podium_master',
-    title: 'Trifecta Visionary',
-    description: 'Win a Podium Challenge exact 1st-2nd-3rd prediction in Royal Marble Grand Prix',
-    rewardCoins: 3500,
-    iconName: 'Crown',
-    progress: 0,
-    target: 1,
-    completed: false,
-  },
 ];
 
 const INITIAL_QUESTS: DailyQuest[] = [
@@ -611,17 +591,6 @@ const INITIAL_QUESTS: DailyQuest[] = [
     description: 'Participate in 2 auctions in Royal Blind Auction',
     rewardCoins: 600,
     gameId: 'blind_auction',
-    progress: 0,
-    target: 2,
-    completed: false,
-    claimed: false,
-  },
-  {
-    id: 'quest_marble_2',
-    title: 'Marble Grand Prix Racer',
-    description: 'Complete 2 races in Royal Marble Grand Prix',
-    rewardCoins: 650,
-    gameId: 'marble_grand_prix',
     progress: 0,
     target: 2,
     completed: false,
@@ -887,14 +856,16 @@ class StorageManager {
       if (data) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
-          const existingIds = new Set(parsed.map((a: Achievement) => a.id));
+          const validIds = new Set(INITIAL_ACHIEVEMENTS.map(a => a.id));
+          const filtered = parsed.filter((a: Achievement) => validIds.has(a.id));
+          const existingIds = new Set(filtered.map((a: Achievement) => a.id));
           const missing = INITIAL_ACHIEVEMENTS.filter(a => !existingIds.has(a.id));
-          if (missing.length > 0) {
-            const merged = [...parsed, ...missing];
+          if (missing.length > 0 || filtered.length !== parsed.length) {
+            const merged = [...filtered, ...missing];
             localStorage.setItem(STORAGE_KEYS.ACHIEVEMENTS, JSON.stringify(merged));
             return merged;
           }
-          return parsed;
+          return filtered;
         }
       }
     } catch (e) {
@@ -943,7 +914,17 @@ class StorageManager {
   public getDailyQuests(): DailyQuest[] {
     try {
       const data = localStorage.getItem(STORAGE_KEYS.QUESTS);
-      if (data) return JSON.parse(data);
+      if (data) {
+        const parsed = JSON.parse(data);
+        if (Array.isArray(parsed)) {
+          const validIds = new Set(INITIAL_QUESTS.map(q => q.id));
+          const filtered = parsed.filter((q: DailyQuest) => validIds.has(q.id));
+          if (filtered.length !== parsed.length) {
+            localStorage.setItem(STORAGE_KEYS.QUESTS, JSON.stringify(filtered));
+          }
+          return filtered;
+        }
+      }
     } catch (e) {
       console.warn('Error reading quests', e);
     }

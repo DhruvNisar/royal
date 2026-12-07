@@ -48,7 +48,6 @@ export const InGameRuleDrawer: React.FC<InGameRuleDrawerProps> = ({ gameId, isOp
                 {gameId === 'scratch_cards' && 'Royal Scratch Cards – 6 Editions & Foil Reveal Guide'}
                 {gameId === 'tower_climber' && 'Royal Tower Climber – 10-Floor Spire & Multiplier Guide'}
                 {gameId === 'blind_auction' && 'Royal Blind Auction – Mystery Boxes & 3 Formats Guide'}
-                {gameId === 'marble_grand_prix' && 'Royal Marble Grand Prix – Real Physics, Odds & Rules Guide'}
               </h2>
               <p className="text-[11px] text-slate-400">Everything you need to master this table</p>
             </div>
@@ -457,24 +456,6 @@ export const InGameRuleDrawer: React.FC<InGameRuleDrawerProps> = ({ gameId, isOp
                 <li><strong className="text-slate-100">Mode 2 — Penny Auction:</strong> Live open bidding! Each bid increments the hammer price, charges a small <strong>non-refundable bidding fee</strong>, and resets the countdown timer to 8 seconds. When the timer hits 0, the leader pays the hammer price and claims the box.</li>
                 <li><strong className="text-slate-100">Mode 3 — Second-Place Risk Auction:</strong> Sealed bids compete for the box. Highest bid wins (earliest wins 1st-place ties). <strong>Every 2nd-place bidder — including ALL bidders tied for 2nd place — forfeits their entire bid!</strong> 3rd place and lower are refunded.</li>
                 <li><strong className="text-slate-100">AI Fairness Guarantee:</strong> AI opponents bid solely from each box&apos;s public prize distribution and their personality — they never see your sealed bid or the hidden prize inside the box.</li>
-              </ul>
-            </div>
-          )}
-
-          {/* MARBLE GRAND PRIX RULES */}
-          {gameId === 'marble_grand_prix' && (
-            <div className="space-y-4">
-              <div className="p-3.5 rounded-2xl bg-amber-950/20 border border-amber-500/30 text-amber-200">
-                <span className="font-bold text-amber-300">Objective:</span> Predict the winning marble (Classic / Grand Prix Cup) or exact Top 3 Podium (Podium Challenge) as 8 gemstone marbles race down 6 physical circuits powered by a real 60Hz Matter.js rigid-body physics engine.
-              </div>
-              <ul className="space-y-1.5 list-disc list-inside">
-                <li><strong className="text-slate-100">1. Selecting a Marble &amp; Mode:</strong> Choose from 8 balanced marbles (#1 Ruby to #8 Inferno) across Classic Race, Podium Challenge (3 distinct picks), 3-Race Grand Prix Cup, or free Spectator Mode.</li>
-                <li><strong className="text-slate-100">2. Placing Bets &amp; Lock Timing:</strong> Wager 10 to 5,000 virtual coins. Once you press <strong>Lock Bet &amp; Start Race</strong> (or the optional countdown hits 0), your wager and accepted decimal odds lock immediately before the 3-2-1-GO starting gate opens.</li>
-                <li><strong className="text-slate-100">3. Real Matter.js Physics &amp; Obstacles:</strong> Gravity, angular spin, momentum, marble-to-marble collisions, rotating gates/hammers, moving barriers, boost pads, and Space Circuit low-G / high-G magnetic force zones determine every race organically.</li>
-                <li><strong className="text-slate-100">4. Finishing Order &amp; Photo Finishes:</strong> Official placement is decided strictly by finish-line crossing time (sub-tick millisecond precision). Finishes separated by 220ms or less trigger a Photo Finish callout.</li>
-                <li><strong className="text-slate-100">5. Eliminations &amp; Void Protection:</strong> Marbles falling into explicit Lava Pits, Ice Crevasses, or Space Voids are marked <strong>ELIMINATED</strong>. If all 8 marbles are eliminated or none cross the finish line before timeout, the race is <strong>VOIDED</strong> and 100% of your stake is refunded.</li>
-                <li><strong className="text-slate-100">6. Simulation-Calibrated Odds &amp; Payouts:</strong> Track odds are derived from real headless Matter.js simulations per circuit with a 5% house edge (<span className="font-mono text-emerald-300">0.95 / p</span>). Winning Classic tickets credit <span className="font-mono text-slate-200">round(Stake × Locked Odds)</span> (gross payout includes original stake).</li>
-                <li><strong className="text-slate-100">7. Deterministic Seeds &amp; Virtual Coins Only:</strong> A local commitment hash is displayed pre-lock and the raw seed is revealed post-race in Race History. Simulation runs locally in your browser using virtual coins only — no real-money wagering.</li>
               </ul>
             </div>
           )}
